@@ -1702,6 +1702,7 @@ generated/<study_id>/
   audio/versions/versions.aif
   audio/percorso/percorso.aif
   sv/sweep/envelope/<stream_id>/<study_id>_<stream_id>_e1__density.sv
+  reaper/<processo>/<study_id>_<documento>.rpp   # solo processi multi-stream
 ```
 
 `generated/` è rigenerabile: dopo un aggiornamento basta rilanciare
@@ -1720,6 +1721,8 @@ make render STUDY=<id> FORCE=1            # rirenderizza tutto (es. dopo update 
 make render STUDY=<id> JOBS=4             # limita i worker paralleli (default: min(8, cpu))
 make sv     STUDY=<id>                    # genera .sv per tutte le stream
 make sv     STUDY=<id> STREAM=nome        # genera .sv per una stream
+                                          # sui processi multi-stream `sv` scrive
+                                          # anche il progetto Reaper (.rpp)
 ```
 
 ### Flag del comando `sv`

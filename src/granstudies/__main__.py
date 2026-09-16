@@ -463,6 +463,7 @@ def _cmd_sv_document(study: str, g: str, layout: str, total: list, process: str,
     percorso uno solo. Il prefisso degli stem e' il **basename** del
     documento (``versions__d=3__<stream>.aif``), non il nome del processo."""
     from .sv_export import stack_to_sv, stack_stems_to_sv
+    from .reaper_export import document_to_rpp
 
     variants = sorted(glob.glob(os.path.join(g, "yaml", process, "*.yml")))
     if not variants:
@@ -487,6 +488,13 @@ def _cmd_sv_document(study: str, g: str, layout: str, total: list, process: str,
                              axis_paths=axis_paths):
             total.append(stems_out)
             print(f"[sv] {stems_out}")
+
+        # Stesso materiale, vista da lavoro: solo gli audio su tracce Reaper,
+        # senza envelope (quelli restano in SV). Stessi stem, stessa condizione
+        # di esistenza: se il .sv degli stem si e' potuto fare, anche questo.
+        rpp_out = os.path.join(g, "reaper", process, f"{study}_{base}.rpp")
+        if document_to_rpp(variant, audio_dir, rpp_out, process=base):
+            print(f"[reaper] {rpp_out}")
 
 
 def cmd_sv(study: str, layout: str, markers: bool = True, stream: str | None = None,
