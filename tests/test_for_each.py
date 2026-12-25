@@ -417,6 +417,9 @@ def _fake_engine(monkeypatch):
         return [output_path]
 
     monkeypatch.setattr(render_mod.engine_bridge, "render", fake)
+    # Un core solo, cioe' niente pool: dove i processi nascono con `spawn`
+    # (macOS) il motore finto non arriva ai worker, che chiamano quello vero.
+    monkeypatch.setattr(render_mod, "_available_cores", lambda: 1)
 
 
 def test_il_giro_completo_produce_una_cartella_per_combinazione(tmp_path, monkeypatch):
@@ -961,7 +964,10 @@ def test_la_cartella_di_una_combinazione_dichiarata_non_e_orfana_con_un_altro_no
     assert cli.main(["sweep", "s_fe"]) == 0
     assert cli.main(["render", "s_fe", "--no-score"]) == 0
     g = tmp_path / "generated" / "s_fe"
-    (g / "griglia=Rada").symlink_to(g / "griglia=rada", target_is_directory=True)
+    if (g / "griglia=Rada").exists():  # macOS: il caso vero, senza symlink
+        (g / "griglia=rada").rename(g / "griglia=Rada")
+    else:
+        (g / "griglia=Rada").symlink_to(g / "griglia=rada", target_is_directory=True)
     capsys.readouterr()
 
     assert cli.main(["render", "s_fe", "--no-score"]) == 0
