@@ -1,0 +1,50 @@
+# gl-ls
+# Mappa logistica sull'attesa fra un grano e il successivo (issue #103).
+#
+# Uno stream solo. A ogni grano la mappa fa un passo, e il valore dice quanto
+# si aspetta il grano dopo: fra un'attesa e la seguente c'e' memoria. `r` e'
+# fermo dentro ogni file e cambia da un file all'altro.
+#
+# Il confronto e' con `caos_logistica_rimescolata`: le stesse attese in ordine
+# sorteggiato. Quello study.yml e' scritto da uno script a partire da questo:
+# se qui cambia qualcosa va riscritto (e controllato) prima di ascoltare, con
+#
+#   .venv/bin/python studies/caos_logistica_rimescolata/coppie.py scrivi
+
+study_id: caos_logistica
+title: "Mappa logistica sull'attesa fra i grani"
+seed: 1441
+samples_dir: samples
+
+base:
+  onset: 0
+  duration: 20
+  sample: corpus.wav
+  maps:
+    m1: {type: logistic, r: 3.5}
+  grain:
+    # Fra 20 e 200 ms se la mappa usasse tutto 0...1. Con `iot` non si
+    # scrivono ne' density ne' distribution: la densita' emerge dalle attese.
+    iot: (0.020 + 0.180*m1)
+    envelope: hanning
+  pointer:
+    # Un punto di lettura solo, fermo: tutti i grani sono uguali, e fra un
+    # file e l'altro cambia soltanto quando cadono.
+    loop_unit: absolute
+    speed_ratio: 0
+    start: 0.5
+
+axes:
+  # Fermo: `stack:` vuole almeno un asse dichiarato.
+  grain.duration: {values: [0.05]}
+
+stack: {}
+
+streams:
+  attese: {}
+
+for_each:
+  # 3.5  quattro valori che si ripetono
+  # 3.57 bordo del caos (il raddoppio dei cicli finisce a 3.5699...)
+  # 3.9  caos
+  base.maps.m1.r: {values: [3.5, 3.57, 3.9]}
