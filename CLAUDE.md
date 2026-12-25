@@ -45,6 +45,8 @@ della cartella-scala.
 | `stack_300-1000ms` | come `stack_1-50smp`, scala 300-1000 ms (ms) | `stack_300-1000ms` |
 | `brano01` | brano musicale (ex `study_stack_test_5`) | `brano01` |
 | `brano01_v2` | versione a 10 min di brano01 (ex `study_stack_test_5_10min`) | `brano01_v2` |
+| `caos_logistica` | mappa logistica sulle attese fra i grani (`grain.iot`), a tre `r` fermi (#103) | `caos_logistica` |
+| `caos_logistica_rimescolata` | le stesse attese in ordine sorteggiato; `study.yml` scritto da `coppie.py scrivi`, non a mano | `caos_logistica_rimescolata` |
 | `ascolto` | diario di ascolto dello studio — non è uno `STUDY` | — |
 
 **Naming.** Il nome della cartella è il **range di grain.duration** e basta
