@@ -123,9 +123,11 @@ def build_stack_stream(
     Per ogni asse l'envelope si assembla con ``axis_envelope`` (X della
     strategy per-stream, seed per precedenza) e i valori si clampano ai bounds
     engine — i valori *espliciti* fuori bounds falliscono gia' al parse, qui
-    si proteggono quelli che emergono (Y-rand). ``output_sr`` fissa il floor
-    dinamico di ``grain.duration`` (issue #17) e deve combaciare col sample
-    rate usato in render; ``None`` vale il default dell'engine.
+    si proteggono quelli che emergono (Y-rand). Dove un valore ammesso non si
+    conosce (``pointer.loop_dur`` in frazioni del sample, a zero o sotto) il
+    clamp non ha dove portarlo, ed e' uno ``SpecError``. ``output_sr``
+    fissa il floor dinamico di ``grain.duration`` (issue #17) e deve combaciare
+    col sample rate usato in render; ``None`` vale il default dell'engine.
 
     Regola scalare (stream statici legittimi): sequenza di un solo punto ->
     valore secco via ``deep_set``, non envelope costante.
@@ -161,12 +163,21 @@ def build_stack_stream(
             x_unit=spec.resolved_x_unit(),
         )
         unit = bounds_mod.declared_unit(ax.path, base)
-        env = [
-            [t, bounds_mod.clamp(
-                ax.path, v, output_sr=output_sr, unit=unit
-            )]
-            for t, v in env
-        ]
+        try:
+            env = [
+                [t, bounds_mod.clamp(
+                    ax.path, v, output_sr=output_sr, unit=unit
+                )]
+                for t, v in env
+            ]
+        except ValueError as e:
+            raise SpecError(
+                f"Asse '{ax.name}': {e}",
+                key=("axes", ax.name),
+                axis=ax.name,
+                stream=spec.stream_id,
+                hint="alza la banda ('base'/'range') perche' non arrivi a zero.",
+            ) from e
         if len(env) == 1:
             overrides[ax.path] = env[0][1]
         elif bounds_mod.categorical_domain(ax.path) is not None:

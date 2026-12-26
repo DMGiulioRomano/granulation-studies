@@ -542,10 +542,37 @@ def test_document_clamp_loop_normalized_non_tocca_le_frazioni():
     assert all(v == pytest.approx(0.002) for _, v in pts)
 
 
+@pytest.mark.parametrize("base", [0, -0.1])
+def test_document_loop_dur_normalized_che_arriva_a_zero_e_un_errore(base):
+    """Una banda di ``loop_dur`` che arriva a zero sotto ``loop_unit:
+    normalized`` ferma lo stack (issue #106): il minimo in frazioni dipende dal
+    file, quindi non c'e' un valore ammesso a cui portarla, e lo zero nel
+    documento lo rifiuterebbe l'engine, senza dire quale asse."""
+    from granstudies.errors import SpecError
+    from granstudies.stack import generate_stack_document
+
+    data = _study_data()
+    data["base"]["pointer"] = {"loop_unit": "normalized", "loop_start": 0.1}
+    data["axes"]["loop_dur"] = {
+        "path": "pointer.loop_dur",
+        "baseline": 0.1,
+        "base": base,
+        "range": 0,
+    }
+    data["stack"]["loop_dur"] = {"base": 2, "range": 0}
+    specs = _specs(data)  # la banda senza 'n' passa il parse: emerge in stack
+
+    with pytest.raises(SpecError, match="loop_dur") as exc:
+        generate_stack_document(specs)
+    assert exc.value.axis == "loop_dur"
+    assert exc.value.key == ("axes", "loop_dur")
+    assert exc.value.stream == specs[0].stream_id
+    assert exc.value.hint
+
+
 def test_document_clamp_loop_normalized_alla_fine_del_file():
     """Sotto ``loop_unit: normalized`` un valore emergente oltre 1 va portato a
-    1 (la fine del file), come farebbe l'engine: il documento dice cio' che si
-    rende."""
+    1 (la fine del file): oltre, l'engine rifiuterebbe il documento."""
     from granstudies.stack import generate_stack_document
 
     data = _study_data()

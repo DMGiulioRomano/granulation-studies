@@ -237,13 +237,22 @@ def test_violation_confronta_nell_unita_e_ritorna_secondi():
         ("pointer.loop_end", 1.3, "normalized"),
         ("pointer.loop_dur", -0.1, "normalized"),
         ("pointer.loop_dur", 1.5, "normalized"),
+        ("pointer.loop_dur", 0, "normalized"),
+        ("pointer.loop_start", 0, "normalized"),
     ],
 )
 def test_violation_e_clamp_concordano(path, value, unit):
-    # Un solo punto di confronto: clamp sposta un valore se e solo se
-    # violation lo dichiara fuori.
+    # Un solo punto di confronto: clamp lascia stare un valore se e solo se
+    # violation lo ammette. Uno fuori lo sposta su un valore ammesso, o alza
+    # se non ne conosce nessuno (loop_dur in frazioni, sotto il pavimento).
     fuori = bounds.violation(path, value, unit=unit) is not None
-    assert fuori == (bounds.clamp(path, value, unit=unit) != value)
+    try:
+        portato = bounds.clamp(path, value, unit=unit)
+    except ValueError:
+        assert fuori
+        return
+    assert fuori == (portato != value)
+    assert bounds.violation(path, portato, unit=unit) is None
 
 
 def test_loop_normalized_non_si_confronta_coi_bounds_in_secondi():
@@ -261,24 +270,50 @@ def test_loop_normalized_non_si_confronta_coi_bounds_in_secondi():
 def test_loop_normalized_il_pavimento_a_zero_vale_in_ogni_scala():
     # La durata del sample e' ignota ma positiva: nessun fattore cambia il
     # segno. Una posizione negativa in frazioni e' negativa anche in secondi, e
-    # l'engine la clamperebbe in silenzio al minimo (``Parameter._clamp``): va
-    # fermata qui come in secondi. Per loop_start/loop_end il minimo e' 0 e il
-    # pavimento e' esatto; per loop_dur (0.005 s) e' largo ma sicuro: ogni
-    # frazione negativa e' sotto 0.005 s su qualunque file.
+    # l'engine la rifiuta su qualunque file: va fermata qui come in secondi.
     for k in ("loop_start", "loop_end", "loop_dur"):
         path = f"pointer.{k}"
         assert bounds.violation(path, -0.1, unit="normalized") == (0, 1.0), k
-        assert bounds.clamp(path, -0.1, unit="normalized") == 0, k
         assert bounds.violation(path, 0.5, unit="normalized") is None, k
+    # Per loop_start/loop_end il minimo e' 0: ammesso, e clamp ci porta.
+    for k in ("loop_start", "loop_end"):
+        path = f"pointer.{k}"
+        assert not bounds.floor_excluded(path, "normalized"), k
+        assert bounds.violation(path, 0, unit="normalized") is None, k
+        assert bounds.clamp(path, -0.1, unit="normalized") == 0, k
     # fuori vocabolario l'engine rifiuta la chiave per conto suo: nessun confronto
     assert bounds.violation("pointer.loop_start", -0.1, unit="normalised") is None
+
+
+def test_loop_dur_normalized_zero_e_escluso():
+    # Il minimo di loop_dur (0.005 s) e' positivo: zero ci sta sotto su
+    # qualunque file, mentre una frazione positiva su un file abbastanza lungo
+    # ci arriva (issue #106).
+    path = "pointer.loop_dur"
+    assert bounds.floor_excluded(path, "normalized")
+    for v in (0, 0.0, -0.0):
+        assert bounds.violation(path, v, unit="normalized") == (0, 1.0), v
+    for v in (1e-6, 0.003):
+        assert bounds.violation(path, v, unit="normalized") is None, v
+        assert bounds.clamp(path, v, unit="normalized") == v, v
+    # in secondi il minimo e' noto e ammesso: niente di escluso
+    for u in (None, "seconds", "absolute"):
+        assert not bounds.floor_excluded(path, u), u
+        assert bounds.clamp(path, 0, unit=u) == 0.005, u
+
+
+@pytest.mark.parametrize("v", [0, -0.1])
+def test_clamp_loop_dur_normalized_senza_un_valore_ammesso_alza(v):
+    # Il minimo in frazioni dipende dal file: clamp non ha dove portare il
+    # valore, e uno zero in uscita sarebbe un documento che l'engine rifiuta.
+    with pytest.raises(ValueError, match="pointer.loop_dur"):
+        bounds.clamp("pointer.loop_dur", v, unit="normalized")
 
 
 def test_loop_normalized_il_tetto_e_la_fine_del_file():
     # Il tetto dinamico dei loop_* e' la durata del sample (``max_val =
     # sample_dur_sec``): riportato in frazioni vale 1, su qualunque file. Una
-    # frazione oltre 1 e' oltre la fine del file, e l'engine la porterebbe li'
-    # in silenzio.
+    # frazione oltre 1 e' oltre la fine del file, e l'engine la rifiuta.
     for k in ("loop_start", "loop_end", "loop_dur"):
         path = f"pointer.{k}"
         assert bounds.violation(path, 1.3, unit="normalized") == (0, 1.0), k

@@ -298,13 +298,13 @@ def _validate(spec: StudySpec, ctx: ErrCtx, *, orders_explicit: bool = False) ->
                         "ne fa parte l'engine lo rifiuta invece di arrotondarlo.",
                     )
             continue
-        # Sforo bloccante: i bounds engine sono un safety clamp, un valore
-        # fuori range va fermato al parse invece di essere silenziosamente
-        # clampato in render. Il confronto lo fa ``bounds.violation`` (unico
-        # punto): qui si passa solo l'unita' dichiarata dallo stream, perche' i
-        # bounds sono in secondi ma i valori dell'asse ``grain.duration``
-        # possono essere in campioni o millisecondi (stream.py:415) e le
-        # posizioni nel sample frazioni del file (``loop_unit: normalized``).
+        # Sforo bloccante: un valore fuori bounds l'engine lo rifiuta costruendo
+        # lo stream; qui lo si ferma prima, nominando l'asse. Il confronto lo fa
+        # ``bounds.violation`` (unico punto): qui si passa solo l'unita'
+        # dichiarata dallo stream, perche' i bounds sono in secondi ma i valori
+        # dell'asse ``grain.duration`` possono essere in campioni o millisecondi
+        # (stream.py:415) e le posizioni nel sample frazioni del file
+        # (``loop_unit: normalized``).
         declared = bounds_mod.declared_unit(ax.path, spec.base)
         # Sotto ``loop_unit: normalized`` ``violation`` ritorna i bounds in
         # frazioni del sample: in secondi non si scrivono senza il file.
@@ -315,14 +315,16 @@ def _validate(spec: StudySpec, ctx: ErrCtx, *, orders_explicit: bool = False) ->
         for v in list(ax.values) + [ax.baseline]:
             b = bounds_mod.violation(ax.path, v, unit=declared)
             if b is not None:
+                escluso = (f", {b[0]} escluso"
+                           if bounds_mod.floor_excluded(ax.path, declared) else "")
                 unit = _UNIT_LABELS.get(declared, "s")
                 raise ctx.err(
-                    f"Asse '{ax.name}' valore {v} {unit} fuori bounds {b} "
-                    f"({b_unit}) per il path '{ax.path}'.",
+                    f"Asse '{ax.name}' valore {v} {unit} fuori bounds "
+                    f"{b}{escluso} ({b_unit}) per il path '{ax.path}'.",
                     key=("axes", ax.name),
                     axis=ax.name,
                     hint=f"i valori (e il baseline), {dominio}, "
-                    f"devono stare in {b}.",
+                    f"devono stare in {b}{escluso}.",
                 )
 
 
