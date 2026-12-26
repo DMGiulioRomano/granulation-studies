@@ -256,3 +256,292 @@ def test_i_recenti_sopravvivono_al_riavvio_e_restano_autorizzati(tmp_path, monke
     S.recenti_carica(str(gen))
     assert S._RECENTI == [scelti[3], scelti[1]]
     assert S.autorizzato(scelti[3]) and not S.autorizzato(scelti[2])
+
+
+# --- due editor, un file: la guardia sulla firma (#6) ----------------------
+# Lo stesso file puo' stare aperto qui e in PGE-ui (regola 7 del piano). Chi
+# scrive manda la firma che il file aveva quando l'ha letto; il server
+# confronta e, se non coincide, non scrive.
+
+def _mio(tmp_path, testo="streams: [{stream_id: risacca}]\n"):
+    """Un file dell'utente, autorizzato, con la firma che l'editor ha letto."""
+    f = tmp_path / "risacca.yml"
+    f.write_text(testo)
+    S._AUTORIZZATI.add(os.path.abspath(str(f)))
+    return str(f), S.firma(str(f))
+
+
+def test_la_firma_e_del_contenuto_non_dell_mtime(tmp_path):
+    """Un mtime dice che qualcuno ha scritto, non che il file sia diverso — e
+    le due risposte portano a cose opposte: rileggere, oppure lasciar passare
+    la riscrittura di un file identico. L'algoritmo e' nel prefisso perche' la
+    stessa firma la calcola PGE-ui (DMGiulioRomano/PGE-ui#185)."""
+    f = tmp_path / "a.yml"
+    f.write_text("streams: []\n")
+    prima = S.firma(str(f))
+    assert prima.startswith("sha256:")
+    time.sleep(0.01)
+    f.write_text("streams: []\n")              # l'altro editor salva identico
+    assert S.firma(str(f)) == prima and not S.cambiato_su_disco(str(f), prima)
+    f.write_text("streams: [x]\n")
+    assert S.firma(str(f)) != prima and S.cambiato_su_disco(str(f), prima)
+
+
+def test_non_si_scrive_se_il_file_su_disco_non_e_quello_letto(tmp_path, monkeypatch):
+    monkeypatch.setattr(S.subprocess, "run", _ok)
+    path, letta = _mio(tmp_path)
+    open(path, "w").write("streams: [{stream_id: altro}]\n")   # l'altro editor
+    out = S.render_doc(DOC, "x", str(tmp_path), str(tmp_path), render=False,
+                       path=path, firma_letta=letta)
+    assert out["ok"] is False and out["cambiato"] is True
+    assert "cambiato su disco" in out["error"]
+    # E non ha scritto: il lavoro dell'altro editor e' ancora li'.
+    assert "altro" in open(path).read()
+
+
+def test_si_scrive_se_la_firma_coincide_e_torna_quella_nuova(tmp_path, monkeypatch):
+    """La firma di cio' che si e' appena scritto torna alla pagina: senza, il
+    salvataggio dopo manderebbe quella di prima e si accuserebbe da solo."""
+    monkeypatch.setattr(S.subprocess, "run", _ok)
+    path, letta = _mio(tmp_path)
+    out = S.render_doc(DOC, "x", str(tmp_path), str(tmp_path), render=False,
+                       path=path, firma_letta=letta)
+    assert out["ok"] and out["firma"] == S.firma(path) != letta
+    assert S.yaml.safe_load(open(path).read()) == DOC
+    # Il giro dopo, con la firma che e' tornata, passa.
+    due = S.render_doc(DOC, "x", str(tmp_path), str(tmp_path), render=False,
+                       path=path, firma_letta=out["firma"])
+    assert due["ok"] and due["firma"] == S.firma(path)
+
+
+def test_sovrascrivi_scrive_sul_file_cambiato(tmp_path, monkeypatch):
+    """La decisione dell'utente, presa nella pagina: qui si esegue."""
+    monkeypatch.setattr(S.subprocess, "run", _ok)
+    path, letta = _mio(tmp_path)
+    open(path, "w").write("streams: [{stream_id: altro}]\n")
+    out = S.render_doc(DOC, "x", str(tmp_path), str(tmp_path), render=False,
+                       path=path, firma_letta=letta, sovrascrivi=True)
+    assert out["ok"] and S.yaml.safe_load(open(path).read()) == DOC
+
+
+def test_un_file_che_non_c_e_piu_non_si_ricrea_senza_chiedere(tmp_path, monkeypatch):
+    """Il file che il laboratorio ha letto non c'e' piu': qualcuno l'ha
+    cancellato o spostato — PGE-ui, che rinominando uno stream sposta il suo
+    file e cancellandolo lo toglie (DMGiulioRomano/PGE-ui#208). Ricrearlo in
+    silenzio rimetteva su disco un file che il brano non nomina piu', un
+    orfano per `tests/test_brano.py`. Non e' un file cambiato — non c'e' il
+    lavoro di nessuno da perdere — ma una scrittura che va chiesta: il server
+    non scrive e risponde `sparito`, e la pagina chiede."""
+    monkeypatch.setattr(S.subprocess, "run", _ok)
+    path, letta = _mio(tmp_path)
+    os.remove(path)
+    out = S.render_doc(DOC, "x", str(tmp_path), str(tmp_path), render=False,
+                       path=path, firma_letta=letta)
+    assert out["ok"] is False and out["sparito"] is True
+    assert "cambiato" not in out
+    assert "non c'e' piu'" in out["error"]
+    assert not os.path.exists(path)
+
+
+def test_un_render_su_un_file_sparito_non_scrive_e_non_rende(tmp_path, monkeypatch):
+    """Il render scrive il file prima di renderlo: la stessa domanda, prima
+    dell'engine."""
+    chiamato = []
+    monkeypatch.setattr(S.subprocess, "run", lambda *a, **k: chiamato.append(a) or _ok(*a, **k))
+    path, letta = _mio(tmp_path)
+    os.remove(path)
+    out = S.render_doc(DOC, "x", str(tmp_path), str(tmp_path), render=True,
+                       path=path, firma_letta=letta)
+    assert out["ok"] is False and out["sparito"] is True
+    assert not os.path.exists(path) and not chiamato
+
+
+def test_ricrea_scrive_il_file_che_non_c_e_piu(tmp_path, monkeypatch):
+    """La risposta "ricrea" della pagina e' una sovrascrittura: la decisione e'
+    presa, e il file torna."""
+    monkeypatch.setattr(S.subprocess, "run", _ok)
+    path, letta = _mio(tmp_path)
+    os.remove(path)
+    out = S.render_doc(DOC, "x", str(tmp_path), str(tmp_path), render=False,
+                       path=path, firma_letta=letta, sovrascrivi=True)
+    assert out["ok"] and S.yaml.safe_load(open(path).read()) == DOC
+    assert out["firma"] == S.firma(path)
+
+
+def test_un_file_nuovo_senza_firma_letta_si_scrive(tmp_path, monkeypatch):
+    """Senza una lettura non c'e' niente che sia sparito: e' il `salva con
+    nome` su un percorso che non esiste ancora."""
+    monkeypatch.setattr(S.subprocess, "run", _ok)
+    path = str(tmp_path / "nuovo.yml")
+    S._AUTORIZZATI.add(os.path.abspath(path))
+    out = S.render_doc(DOC, "x", str(tmp_path), str(tmp_path), render=False,
+                       path=path)
+    assert out["ok"] and S.yaml.safe_load(open(path).read()) == DOC
+
+
+def test_senza_firma_letta_non_c_e_niente_da_confrontare(tmp_path, monkeypatch):
+    """E' il `salva con nome` su un percorso nuovo: il laboratorio quel file
+    non l'ha letto, e della sovrascrittura ha chiesto il pannello nativo."""
+    monkeypatch.setattr(S.subprocess, "run", _ok)
+    path, _ = _mio(tmp_path, "streams: [{stream_id: di-qualcun-altro}]\n")
+    out = S.render_doc(DOC, "x", str(tmp_path), str(tmp_path), render=False,
+                       path=path)
+    assert out["ok"] and S.yaml.safe_load(open(path).read()) == DOC
+
+
+def test_il_giro_vero_open_poi_render_rifiutato(tmp_path, monkeypatch):
+    """Le due rotte insieme, come le usa la pagina: `/open` da' il documento e
+    la sua firma, `/render` la riporta. In mezzo scrive l'altro editor."""
+    import http.client
+    import threading
+
+    monkeypatch.setattr(S.subprocess, "run", _ok)
+    studio = tmp_path / "gen"
+    studio.mkdir()
+    path, _ = _mio(tmp_path)
+    srv = S.crea(str(studio), str(tmp_path), 0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        def posta(rotta, body):
+            c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=5)
+            c.request("POST", rotta, S.json.dumps(body),
+                      {"Content-Type": "application/json"})
+            return S.json.loads(c.getresponse().read())
+
+        ap = posta("/open", {"path": path})
+        assert ap["ok"] and ap["firma"] == S.firma(path)
+        # La firma e' di esattamente il documento che e' tornato: una lettura
+        # sola, non un hash preso a parte.
+        assert ap["doc"] == S.yaml.safe_load(open(path, "rb").read())
+
+        open(path, "w").write("streams: [{stream_id: altro}]\n")
+        corpo = {"doc": DOC, "render": False, "path": path, "firma": ap["firma"]}
+        no = posta("/render", corpo)
+        assert no["ok"] is False and no["cambiato"] is True
+        assert "altro" in open(path).read()
+
+        # Rileggere e riprovare: la firma nuova passa.
+        di_nuovo = posta("/open", {"path": path})
+        si = posta("/render", dict(corpo, firma=di_nuovo["firma"]))
+        assert si["ok"] and S.yaml.safe_load(open(path).read()) == DOC
+    finally:
+        srv.shutdown()
+
+
+def test_un_render_fallito_dopo_la_scrittura_torna_la_firma_del_file(tmp_path, monkeypatch):
+    """Lo YAML si scrive prima di rendere: se poi l'engine fallisce, il file
+    su disco e' gia' quello nuovo. Senza la sua firma nella risposta la pagina
+    terrebbe quella di prima, e la scrittura dopo si accuserebbe da sola di
+    aver cambiato il file — che e' proprio quello che ha scritto lei."""
+    def _ko(*a, **k):
+        return subprocess.CompletedProcess(a, 1, "", "ValueError: bounds")
+    monkeypatch.setattr(S.subprocess, "run", _ko)
+    path, letta = _mio(tmp_path)
+    out = S.render_doc(DOC, "x", str(tmp_path), str(tmp_path), render=True,
+                       path=path, firma_letta=letta)
+    assert out["ok"] is False and "bounds" in out["error"]
+    assert out["path"] == path and out["firma"] == S.firma(path) != letta
+    # Il giro dopo, con quella firma, passa.
+    monkeypatch.setattr(S.subprocess, "run", _ok)
+    due = S.render_doc(DOC, "x", str(tmp_path), str(tmp_path), render=False,
+                       path=path, firma_letta=out["firma"])
+    assert due["ok"]
+
+
+# --- un documento gia' su disco non si riscrive --------------------------------
+# I due editor scrivono lo stesso documento con formattazioni diverse (PGE-ui
+# con js-yaml e la sua intestazione, il laboratorio con `_Dumper`), e la firma
+# e' dei byte. Se il laboratorio riscrivesse il file a ogni `rendi e ascolta`
+# anche senza averlo toccato, ogni ascolto cambierebbe i byte e la guardia
+# dell'altro editor (DMGiulioRomano/PGE-ui#185, stessa firma) parlerebbe a
+# vuoto: "cambiato su disco" su un documento che nessuno ha cambiato.
+
+# Lo stesso documento di `DOC`, come lo scriverebbe un altro editor: un'altra
+# formattazione e un commento in testa.
+ALTRO_EDITOR = ("# saved: 2026-10-06T12:00:00\n"
+                "duration: 4\n"
+                "streams:\n"
+                "  - stream_id: lab\n"
+                "    grain:\n"
+                "      duration:\n"
+                "        - [0, 0.001]\n"
+                "        - [1, 0.02]\n")
+
+
+def test_un_documento_gia_su_disco_non_si_riscrive(tmp_path, monkeypatch):
+    """Il file contiene gia' il documento: non si scrive, i byte dell'altro
+    editor restano (commento compreso), e la firma che torna e' quella del
+    file com'e'. Il render parte lo stesso, dal file su disco."""
+    chiamate = []
+    monkeypatch.setattr(S.subprocess, "run",
+                        lambda cmd, **k: chiamate.append(cmd) or _ok(cmd))
+    path, letta = _mio(tmp_path, ALTRO_EDITOR)
+    out = S.render_doc(DOC, "x", str(tmp_path), str(tmp_path), render=True,
+                       path=path, firma_letta=letta)
+    assert out["ok"] and out["firma"] == letta
+    assert open(path).read() == ALTRO_EDITOR
+    assert chiamate and chiamate[0][2] == path
+
+
+def test_gia_su_disco_e_lo_stesso_documento_non_un_file_cambiato(tmp_path, monkeypatch):
+    """L'altro editor ha riscritto lo stesso documento a modo suo dopo che
+    l'ho letto: i byte sono cambiati, il documento no. Scrivere non
+    cambierebbe niente, quindi non c'e' niente da sovrascrivere e niente da
+    chiedere — e non si scrive."""
+    monkeypatch.setattr(S.subprocess, "run", _ok)
+    path, letta = _mio(tmp_path, S.yaml.safe_dump(DOC))
+    open(path, "w").write(ALTRO_EDITOR)
+    out = S.render_doc(DOC, "x", str(tmp_path), str(tmp_path), render=False,
+                       path=path, firma_letta=letta)
+    assert out["ok"] and "cambiato" not in out
+    assert open(path).read() == ALTRO_EDITOR
+    assert out["firma"] == S.firma(path) != letta
+
+
+def test_gia_su_disco_vuol_dire_anche_lo_stesso_tipo(tmp_path, monkeypatch):
+    """Per l'engine `4` e `4.0` non sono sempre la stessa cosa (un `n_reps`
+    float e' un errore dalla PGE#211), e nemmeno `1` e `true`: per Python
+    sono uguali, per il documento no. Un valore che cambia tipo si scrive."""
+    monkeypatch.setattr(S.subprocess, "run", _ok)
+    for su_disco in (ALTRO_EDITOR.replace("duration: 4\n", "duration: 4.0\n"),
+                     ALTRO_EDITOR.replace("[1, 0.02]", "[true, 0.02]")):
+        path, letta = _mio(tmp_path, su_disco)
+        out = S.render_doc(DOC, "x", str(tmp_path), str(tmp_path), render=False,
+                           path=path, firma_letta=letta)
+        assert out["ok"] and open(path).read() != su_disco
+        assert S.yaml.safe_load(open(path).read()) == DOC
+
+
+def test_il_giro_vero_riletto_e_reso_non_riscrive_il_file_dell_altro_editor(tmp_path, monkeypatch):
+    """Il caso per cui c'e' la regola: senza modifiche proprie il laboratorio
+    rilegge il file che l'altro editor ha scritto e lo rende. Il documento
+    che manda e' quello appena riletto, quindi il file resta dell'altro
+    editor, byte per byte: la sua guardia, al giro dopo, non trova niente."""
+    import http.client
+    import threading
+
+    monkeypatch.setattr(S.subprocess, "run", _ok)
+    studio = tmp_path / "gen"
+    studio.mkdir()
+    path, _ = _mio(tmp_path, S.yaml.safe_dump({"streams": [{"stream_id": "lab"}]}))
+    srv = S.crea(str(studio), str(tmp_path), 0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        def posta(rotta, body):
+            c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=5)
+            c.request("POST", rotta, S.json.dumps(body),
+                      {"Content-Type": "application/json"})
+            return S.json.loads(c.getresponse().read())
+
+        ap = posta("/open", {"path": path})
+        open(path, "w").write(ALTRO_EDITOR)                 # l'altro editor
+        no = posta("/render", {"doc": ap["doc"], "render": True, "path": path,
+                               "firma": ap["firma"]})
+        assert no["cambiato"] is True
+        di_nuovo = posta("/open", {"path": path})
+        si = posta("/render", {"doc": di_nuovo["doc"], "render": True,
+                               "path": path, "firma": di_nuovo["firma"]})
+        assert si["ok"] and si["firma"] == di_nuovo["firma"]
+        assert open(path).read() == ALTRO_EDITOR
+    finally:
+        srv.shutdown()

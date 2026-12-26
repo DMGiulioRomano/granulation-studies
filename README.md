@@ -173,7 +173,13 @@ non si tocca, e il messaggio dice chi la tiene.
   risalvato, uno stream resta lo stesso: il laboratorio ci scrive sopra solo
   cio' che conosce e che e' stato toccato, e il `base:` dello studio vale solo
   per il foglio bianco. Gli inviluppi si leggono come li legge l'engine, il
-  `{type, points}` di PGE-ui compreso.
+  `{type, points}` di PGE-ui compreso. Se intanto il file è cambiato su disco
+  (lo stesso stream aperto in PGE-ui) non si sovrascrive in silenzio: senza
+  modifiche proprie si rilegge, altrimenti si sceglie `ricarica` o
+  `sovrascrivi`; se non c'è più, `ricrea` o `salva con nome…`.
+- **Valori a schermo.** Il render suona i breakpoint: se ci sono valori scritti
+  nei campi e non salvati sul breakpoint, `rendi e ascolta` chiede prima di
+  scartarli (`scarto automatico` risponde sì da solo).
 
 Dopo il render, a destra:
 

@@ -182,11 +182,12 @@ def bounds_for(
     (l'ultimo segmento e' il nome dell'unita', come nel blocco ``pitch:`` dello
     YAML).
 
-    ``max`` puo' essere ``None`` (bound dinamico nell'engine): il tetto dei
-    ``loop_*`` e' la durata del sample, che qui non si conosce, quindi in
-    secondi di quelli si valida solo il minimo. Sotto ``normalized`` il tetto
-    torna noto (1, la fine del file) e il minimo diventa un pavimento a 0
-    (vedi ``_bounds_in_unit``).
+    ``max`` puo' essere ``None``, e vuol dire una di due cose. **Nessun tetto**:
+    ``density``, che dall'engine #272 ha solo il pavimento. **Tetto dinamico**:
+    quello dei ``loop_*`` e' la durata del sample, che esiste ma qui non si
+    conosce. In tutti e due i casi si valida solo il minimo; la differenza e'
+    che ai ``loop_*`` sotto ``normalized`` il tetto torna noto (1, la fine del
+    file) e il minimo diventa un pavimento a 0 (vedi ``_bounds_in_unit``).
 
     ``output_sr`` di default e' quello di render dell'engine, cosi' il minimo di
     ``grain.duration`` e' sempre il pavimento dinamico (1 campione) e mai il
