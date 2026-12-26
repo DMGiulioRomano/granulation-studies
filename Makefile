@@ -50,6 +50,10 @@ help:
 	@echo "  make where STUDY=...        cartelle di output correnti (una per combinazione di for_each:)"
 	@echo "                              COMBO=chiave=valore restringe ogni target a una fetta delle combinazioni"
 	@echo "  make serve STUDY=...        laboratorio del singolo stream in Safari (macOS; PORT=8000)"
+	@echo "  make brano                  renderizza il brano, uno stem per stream (brano.yml -> generated/brano/)"
+	@echo "                              altro documento: BRANO=nome (nome.yml) o BRANO_YML=percorso"
+	@echo "                              flag: FORMAT=wav|flac VISUALIZE=1 SV=1 (mix + .sv) JOBS=n RENDERER=numpy|csound FORCE=1"
+	@echo "  make samples                symlink in samples/ al corpus di PythonGranularEngine (altro corpus: REFS=...)"
 	@echo "  make clean / clean-all      pulizia output / output+venv"
 	@echo "  make kill-sonic             chiude tutte le istanze di Sonic Visualiser (senza salvare)"
 
@@ -62,3 +66,26 @@ _require-study:
 	@if [ -z "$(STUDY)" ]; then \
 		echo "Errore: specifica STUDY=<nome cartella in studies/>"; exit 1; \
 	fi
+
+# --- Corpus audio ---
+# `make samples` riempie samples/ di symlink al corpus di PythonGranularEngine
+# (non versionati, .gitignore) e toglie quelli rimasti senza sorgente. Un file
+# vero con lo stesso nome resta dov'e': li' dentro git non lo salverebbe.
+# ln gira da qui ma il link si legge da samples/: un REFS relativo va risalito.
+REFS ?= ../PythonGranularEngine/refs
+
+.PHONY: samples
+samples:
+	@[ -d "$(REFS)" ] || { echo "Errore: '$(REFS)' non esiste (override: make samples REFS=...)"; exit 1; }
+	@mkdir -p samples
+	@case "$(REFS)" in /*) da="$(REFS)";; *) da="../$(REFS)";; esac; \
+	n=0; for f in "$(REFS)"/*.wav "$(REFS)"/*.flac "$(REFS)"/*.aif "$(REFS)"/*.aiff; do \
+		[ -e "$$f" ] || continue; \
+		nome=$$(basename "$$f"); \
+		if [ -e "samples/$$nome" ] && [ ! -L "samples/$$nome" ]; then \
+			echo "samples/$$nome: e' un file vero, lasciato com'e'"; continue; \
+		fi; \
+		ln -sfn "$$da/$$nome" "samples/$$nome" || exit 1; \
+		n=$$((n+1)); \
+	done; echo "samples/: $$n symlink -> $(REFS)"
+	@find samples -type l ! -exec test -e {} \; -exec echo "tolto, sorgente sparito:" {} \; -delete
