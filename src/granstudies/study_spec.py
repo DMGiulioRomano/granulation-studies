@@ -17,7 +17,7 @@ import yaml
 from . import bounds as bounds_mod
 from . import gainmap
 from . import yaml_loc
-from .errors import ErrCtx, SpecError
+from .errors import ErrCtx, SpecError, dotted
 from .group_let import apply_group_let
 from .spread import AXIS_NAME_BLOCKS, expand_spreads, split_axis_key
 from .value_generators import (
@@ -778,12 +778,15 @@ def reject_non_dict_sections(
         reject_non_dict_sections(entry, locs, sid)
 
 
-def _require_block(value: Any, key: Tuple[str, ...], esempio: str, ctx: ErrCtx) -> None:
+def _require_block(value: Any, key: Tuple[Any, ...], esempio: str, ctx: ErrCtx) -> None:
     if value is None or isinstance(value, dict):
         return
+    trovato = repr(value)
+    if len(trovato) > 80:  # `streams:` scritto come lista e' tutto il brano
+        trovato = trovato[:79] + "…"
     raise ctx.err(
-        f"'{'.'.join(key)}' dev'essere un blocco di chiavi (un dict), trovato "
-        f"{value!r}.",
+        f"'{dotted(key)}' dev'essere un blocco di chiavi (un dict), trovato "
+        f"{trovato}.",
         key=key,
         hint=f"es. '{esempio}'. Se non serve, togli la riga.",
     )

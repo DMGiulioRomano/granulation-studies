@@ -166,6 +166,26 @@ def test_uno_stream_non_dict_e_spec_error(tmp_path, monkeypatch, comando, valore
     assert testo[exc.value.line - 1].strip().startswith("a:")
 
 
+@pytest.mark.parametrize("nome", [1, 1.5, True, None], ids=repr)
+def test_uno_stream_non_dict_col_nome_non_testuale(tmp_path, monkeypatch, nome):
+    """YAML legge ``1:`` come numero e ``on:`` come booleano."""
+    doc = _doc(sweep={"orders": [1]}, streams={"a": {}, nome: 6})
+    with pytest.raises(SpecError) as exc:
+        _cli(tmp_path, monkeypatch, doc, "sweep")
+    assert exc.value.key == ("streams", nome)
+    assert f"'streams.{nome}'" in exc.value.msg
+    assert exc.value.line is not None
+
+
+def test_un_valore_lungo_si_taglia_nel_messaggio():
+    """``streams:`` scritto come lista, nella forma dei documenti dell'engine."""
+    lista = [{"stream_id": f"s{i}", "volume": -3} for i in range(40)]
+    with pytest.raises(SpecError) as exc:
+        parse_study_spec(_doc(streams=lista), "s")
+    assert "trovato [{'stream_id': 's0'" in exc.value.msg
+    assert len(exc.value.msg) < 200
+
+
 def test_uno_stream_vuoto_resta_valido():
     """``a:`` senza niente e' lo stream che prende tutto dal documento."""
     specs = resolve_streams(_doc(streams={"a": None, "b": {}}), "s")
