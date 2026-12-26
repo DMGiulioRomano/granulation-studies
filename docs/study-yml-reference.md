@@ -42,6 +42,9 @@ base:                             # *
                                  #   `time_mode: normalized` va dichiarata o gli stessi
                                  #   numeri cambiano significato in silenzio — `0.3` era
                                  #   il 30% del sample, senza unita' sono 0.3 secondi.
+                                 #   Sotto `normalized` i loop_* stanno fra 0 e 1, e
+                                 #   `loop_dur: 0` e' un errore: come asse al parse, e in
+                                 #   stack se ci arriva una banda senza `n`.
     speed_ratio: 0
     start: 0.3                   # posizione di lettura, nell'unita' qui sopra
 
