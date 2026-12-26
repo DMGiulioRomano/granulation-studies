@@ -1,7 +1,9 @@
 """Le deviazioni di ``serve.py`` da mare-nostrum, emerse in review (#94).
 
-Stanno qui e non in ``test_serve.py`` perche' quello resta identico al suo
-originale: le modifiche successive di mare-nostrum si riportano con un diff.
+Stanno qui e non in ``test_serve.py`` perche' quello resta il suo originale,
+meno i test di cio' che qui non e' stato portato (``make serve FILES=``, l'audio
+fuori dallo studio che qui e' ``_AUDIO_FUORI``): le modifiche successive di
+mare-nostrum si riportano con un diff.
 """
 import http.client
 import json
