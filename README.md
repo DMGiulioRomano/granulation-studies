@@ -31,7 +31,9 @@ Vedi `docs/methodology.md` per il modello concettuale completo e i formati file.
 
 ```bash
 make setup                              # venv + submodule + dipendenze
-# metti un file audio in samples/ (es. corpus.wav, vedi samples/README.md)
+make samples                            # symlink in samples/ al corpus di PythonGranularEngine
+# lo studio chiede un sample per nome (es. corpus.wav): se nel corpus non c'e',
+# mettilo in samples/ a mano (vedi samples/README.md)
 make sweep   STUDY=1-10ms
 make stack   STUDY=1-10ms
 make render  STUDY=1-10ms
@@ -205,6 +207,26 @@ del file, il `seed` quello del documento aperto o, se non ne ha, quello dello
 `study.yml` (mostrato accanto al nome del file, non modificabile). Così due
 render dello stesso documento sono lo stesso audio, e curve e grani sono quelli
 che hanno suonato. La descrizione completa, pezzo per pezzo, è in `CLAUDE.md`.
+
+## Il brano (`make brano`)
+
+Un documento engine puro, `brano.yml` in radice, reso dall'engine senza passare
+da uno studio.
+
+```bash
+make brano                               # brano.yml -> generated/brano/
+make brano BRANO=risacca                 # risacca.yml
+make brano BRANO_YML=configs/risacca.yml # un percorso qualsiasi
+make brano SV=1                          # il mix, con la sessione .sv
+```
+
+Di default esce **uno stem per stream** (`brano__<stream_id>.aif`), non il mix:
+così la cache rifà solo gli stream ritoccati. `SV=1` rende invece il mix,
+sempre per intero. Gli altri flag: `FORMAT=wav|flac`, `VISUALIZE=1` (la
+partitura in PDF), `RENDERER=csound`, `JOBS=n` (default: tutti i core),
+`FORCE=1` per rifare ogni stem, per esempio dopo aver sostituito un sample
+tenendone il nome. Audio, `logs/` e `cache/` stanno tutti sotto
+`generated/brano/`, quindi `make clean` li cancella.
 
 ## Struttura
 

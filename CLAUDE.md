@@ -71,6 +71,27 @@ combinazioni (segmenti di label in and: `COMBO=distribution=1`);
 che la funzione zsh `study` legge per sapere cosa aprire. Portato da
 mare-nostrum: vedi `docs/plans/done/for-each.md`.
 
+## I target del lavoro: `make brano` e `make samples`
+
+Vengono da mare-nostrum (#78) e non riguardano gli studi. `make brano` rende
+`brano.yml` in radice (`BRANO=<nome>` o `BRANO_YML=<percorso>` per un altro
+documento) con la CLI dell'engine, in `generated/brano/`: uno stem per stream
+con la cache, il mix solo con `SV=1`. Il file non c'e' finche' il lavoro non
+ha un brano, e il target lo dice. `make samples` fa in `samples/` i symlink al
+corpus di PythonGranularEngine (`REFS=`).
+
+Deviazioni da mare-nostrum, verificate in `tests/test_make_lavoro.py` e
+`tests/e2e/test_brano_e2e.py`:
+
+- **l'audio prende il nome del documento**, non di `BRANO`, e **la cache e' una
+  per formato** (`cache/aif`, `cache/wav`...): il manifest dell'engine e' per
+  nome di documento e non sa il formato, quindi stem vecchi passavano per
+  `clean`;
+- **`RENDERER=csound` riceve `--orc-path` e `--incdir`**: i default
+  dell'engine sono relativi alla sua radice, e da qui il render falliva;
+- **`make samples` non sostituisce un file vero** con un symlink omonimo: in
+  `samples/` git non versiona l'audio, e il file andrebbe perso.
+
 ## Il laboratorio (`make serve`)
 
 `make serve` chiude da solo il server di prima. Chiusa la pagina, il processo
