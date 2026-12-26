@@ -102,7 +102,7 @@ DMGiulioRomano/mare-nostrum#3). Con la #87 sono arrivate anche le due
 correzioni che mare-nostrum ha fatto dopo sullo stesso `carica` (un master non
 si apre, un documento con piu' stream non si riscrive: mare-nostrum@c971ef9 e
 @49a9b2f), senza le righe che dipendono dalle issue dopo nello stack — l'id
-dal nome del file (#89) e la firma (#90), che le riporteranno con le loro —
+dal nome del file (#89) e la firma (#90), arrivate poi con le loro —
 e senza la terza correzione di c971ef9, l'estensione maiuscola (`risacca.YML`)
 in `idDa` e in `render_doc`, che non riguarda `carica`. La seconda e' la
 lettura degli inviluppi `{type, points}` (#88, da DMGiulioRomano/mare-nostrum#4,
@@ -117,6 +117,14 @@ mare-nostrum stanno nei commit della #6 (74a8290, 5c8f1ea), senza la firma: la
 bozza riscritta a fine `carica` e dopo ogni scrittura, perche' dalla #89
 `FILE` e' anche l'id, e un refresh che riprende il file di prima riprende un
 altro stream.
+La quarta e' la guardia sul file cambiato su disco (#90, da
+DMGiulioRomano/mare-nostrum#6: la sua PR #15, piu' d777ca5 e b53cb60, venute
+dopo), e con lei la domanda sui valori a schermo prima di un render. Non sono
+stati portati, perche' non sono della guardia, `make serve FILES=`/`DIR=`
+(2a82e17) e il messaggio della pagina su un 404 dell'audio (cef88c9: l'audio
+fuori dallo studio qui lo serve gia' `_AUDIO_FUORI`). Per la stessa ragione
+`tests/test_serve.py` e' quello di mare-nostrum meno i tre test di quei due
+commit.
 Dalla #88 la pagina ha di nuovo una deviazione sua, da riportare in
 mare-nostrum, che ha lo stesso difetto (DMGiulioRomano/mare-nostrum#22):
 `curva` legge i punti `{t, v}` e una
@@ -164,7 +172,7 @@ stesso nome: due file che si spostano insieme.
 
 Tre deviazioni di `serve.py` da mare-nostrum, emerse in review (#94) e
 verificate in `tests/test_serve_deviazioni.py`, che sta a parte perche'
-`tests/test_serve.py` resta identico all'originale:
+`tests/test_serve.py` resta quello di mare-nostrum (sopra, «Da dove viene»):
 
 - **le rotte POST rispondono solo alla pagina**: `Content-Type:
   application/json` obbligatorio (da un'altra origine richiede un preflight
@@ -357,6 +365,93 @@ scriverebbe: `SALVATO` e' preso con l'identita' che il file aveva su disco
 perche' (`stream_id: risacca (era stream2)`, `seed 1441 dallo study.yml`).
 Senza, il `salva` restava spento e il primo render suonava diverso dal file
 aperto senza che niente l'avesse detto.
+
+**Due editor, un file** (#90, da DMGiulioRomano/mare-nostrum#6; regola 7 del
+piano di mare-nostrum). Lo stesso `streams/risacca.yml` puo' stare aperto nel
+laboratorio e in PGE-ui. Il laboratorio ricorda com'era il file quando l'ha
+letto (`FIRMA`, l'hash che torna da `/open`) e la manda a ogni scrittura; il
+server confronta e, se su disco non e' piu' quella, non scrive e risponde
+`cambiato`.
+
+- **La firma e' l'hash del contenuto, non l'mtime** (`serve.py`: `firma`,
+  `firma_di`, `cambiato_su_disco`). Un mtime dice che qualcuno ha scritto, non
+  che il file sia diverso, e le due risposte portano a cose opposte: rileggere,
+  oppure lasciar passare la riscrittura di un file identico. Si firmano i
+  **byte**, non il documento caricato — la domanda e' "il file su disco e'
+  quello che ho letto", e due editor scrivono lo stesso documento con
+  formattazioni diverse. L'algoritmo sta nel prefisso (`sha256:`) perche' la
+  stessa firma la calcola PGE-ui (DMGiulioRomano/PGE-ui#185): il giorno che una
+  delle due convenzioni cambia si deve vedere che non e' il file a essere
+  cambiato.
+- **Un documento che il file ha gia' non si riscrive** (`gia_su_disco` in
+  `serve.py`). `rendi e ascolta` e' anche un salvataggio: senza questa regola
+  il laboratorio riscriveva il file a ogni ascolto, anche senza averlo
+  toccato, e a modo suo — i byte cambiavano, la guardia dell'altro editor
+  (stessa firma) avrebbe detto "cambiato su disco" su un documento che
+  nessuno aveva cambiato, e la formattazione e i commenti di PGE-ui se ne
+  andavano. Se il file contiene gia' il documento da scrivere il server non
+  scrive, rende il file com'e' e torna la sua firma. Viene **prima** della
+  guardia: se l'altro editor ha riscritto lo stesso documento a modo suo, una
+  scrittura non toglierebbe niente a nessuno, e non c'e' niente da chiedere.
+  "Lo stesso" e' con i tipi (`_stesso`): `4` e `4.0`, `1` e `true` per
+  l'engine non sono sempre la stessa cosa, e un valore che cambia tipo si
+  scrive. Il caso che conta e' la rilettura qui sotto: si rende il documento
+  appena riletto, quindi il file resta dell'altro editor, byte per byte.
+- **Senza modifiche proprie non c'e' niente da decidere**: si rilegge e si
+  riprova, e il render prosegue sulla versione su disco — quella che l'altro
+  editor ha appena scritto e' quella che si vuole sentire. La riga di stato lo
+  dice (`RILETTO`), perche' il documento a schermo non e' piu' quello di prima
+  e sarebbe l'unica modifica che il laboratorio fa da solo senza che si veda.
+  Si riprova **una volta sola**: se il file cambia ancora fra la rilettura e
+  la scrittura lo si dice, invece di rincorrerlo.
+- **Con modifiche proprie decide l'utente**, e sono due bottoni accanto al nome
+  del file — non un `confirm`, che ha due risposte, mentre qui le scelte sono
+  tre: `ricarica`, `sovrascrivi`, e non scrivere niente, che non deve costare
+  un click ne' finire sotto il tasto Annulla accanto a una che perde lavoro.
+  Modifiche proprie (`daPerdere`) sono i breakpoint toccati **e i valori
+  scritti a schermo e non salvati sul breakpoint**: nel documento non ci sono,
+  ma la rilettura li riporterebbe al file senza undo. Un `salva` con valori a
+  schermo su un file cambiato chiede, invece di rileggere.
+  La scrittura resta ferma finche' non si risponde, e ogni scrittura nuova
+  sostituisce la domanda in attesa (la via d'uscita piu' ovvia e' salvare le
+  proprie da un'altra parte). `ricarica` e' un `apri` dello stesso file:
+  `carica` azzera la storia, o un undo riporterebbe indietro una versione che
+  su disco non c'e' piu' e la scrittura dopo la riscriverebbe.
+- **La firma e' di `FILE` e vale solo per lui.** Un `salva con nome` scrive un
+  file che il laboratorio non ha letto — li' non si manda niente, e della
+  sovrascrittura ha chiesto il pannello nativo: senza firma letta non c'e'
+  niente da confrontare. La guardia non vale per il `live/<nome>.yml` di un
+  foglio mai salvato: e' la cartella di lavoro del server, che nessuno
+  rilegge.
+- **Un file che non c'e' piu' non e' un file cambiato, ma non si ricrea in
+  silenzio.** Con una firma letta e il file sparito il server non scrive e
+  risponde `sparito` (`serve.sparito`), e la pagina chiede **sempre**, anche
+  senza modifiche proprie, con due bottoni accanto al nome del file:
+  `ricrea` (la sovrascrittura, come `sovrascrivi`) e `salva con nome…`; non
+  fare niente non scrive. Chi toglie il file e' quasi sempre PGE-ui, che
+  rinominando uno stream sposta il suo file e cancellandolo lo toglie al
+  salvataggio (DMGiulioRomano/PGE-ui#208): ricrearlo al primo `rendi e
+  ascolta` rimetterebbe su disco un file che il brano non nomina piu'.
+- **La firma di cio' che si e' appena scritto torna dalla risposta** e prende
+  il posto di quella letta: senza, il salvataggio dopo manderebbe la firma di
+  prima e si rifiuterebbe da se'. Torna anche quando e' l'engine a fallire:
+  lo YAML si scrive prima di rendere, quindi il file e' gia' quello nuovo, e
+  un render fallito (un valore fuori bounds) lasciava la firma vecchia — il
+  render dopo, corretto il valore, si accusava da solo. Sta anche nella bozza,
+  o un refresh disarmerebbe la guardia proprio sul file su cui si stava
+  lavorando, e la bozza si riscrive **dopo ogni scrittura**: se no un refresh
+  dopo un salvataggio riprendeva la firma letta aprendo, cioe' quella di un
+  file che il laboratorio stesso aveva riscritto. Nella storia dell'undo no,
+  come `FILE`: non e' lavoro, e' un fatto sul disco.
+- **Una rilettura che trova piu' stream non riprende la scrittura**
+  (`rileggiPerRiscrivere`). Se l'altro editor ha scritto piu' stream nel file
+  aperto, `carica` lo apre come sempre, sul primo e senza file (sotto, «Un
+  master non si apre»), e la scrittura che aspettava — un `salva`, un render,
+  la risposta `ricarica` — non si riprova: un `salva` porta il path con se', e
+  senza firma riscriverebbe il file con uno stream solo.
+
+Verificato in `tests/test_serve.py` (il server, giro HTTP compreso) e in
+`tests/test_lab_documento.py` (la pagina intera, col disco nel `fetch` finto).
 
 **Un master non si apre, e un documento con piu' stream non si riscrive.** Il
 laboratorio scrive un documento con uno stream solo, quindi riscriverlo sul
@@ -633,6 +728,29 @@ finire, tranne durante un gesto (`GESTO`): un trascinamento e' un passo solo,
 non cento. Dentro un campo di testo `cmd+Z` resta l'undo del testo. Aprire un
 file o fare `nuovo` azzera la storia.
 
+**Il render suona i breakpoint, non lo schermo.** Un valore scritto nel campo
+e non confermato — `salva modifica`, `applica a tutti` o `+ breakpoint` — nel
+documento non c'e' (la riga di stato lo dice: `non salvati sul breakpoint N`),
+e rendere senza dirlo faceva sentire un'altra cosa da quella a schermo.
+`rendi e ascolta` percio' chiede prima se scartarlo (`primaDelRender`): «si'» lo
+scarta — lo schermo torna al breakpoint, ed e' un passo dell'undo — e rende;
+«no» non rende e lascia i valori nei campi, da mettere nel documento nel modo
+che si vuole: le tre strade danno documenti diversi, e il laboratorio non
+sceglie al posto di chi compone. Accanto al render c'e' **`scarto
+automatico`**: acceso, la risposta e' «si'» senza chiedere; spento a ogni
+apertura della pagina. In tutti e due i casi la riga di stato dice cosa e'
+stato scartato. Vale per `rendi e ascolta`, e per il `sovrascrivi` di un
+render rimasto in attesa sulla domanda del file cambiato: quella domanda non
+ferma la tastiera, e un valore scritto nel frattempo nel render non ci sarebbe
+come in qualunque altro — con «no» il render non parte e la domanda resta
+aperta. `salva` scrive i breakpoint come prima, senza chiedere, e i valori
+restano nei campi; il suo `sovrascrivi` pure. La rilettura di un file
+cambiato su disco (sopra, «Due editor, un file»), che azzera la storia, non
+li butta in silenzio in nessuno dei due casi: dopo la domanda del render non
+ce ne sono piu', e su `salva` contano come lavoro proprio, quindi si chiede.
+Con `segui il render` acceso lo schermo e' la lettura al cursore, non un
+valore scritto: li' non si chiede niente (`aSchermo`, sotto).
+
 **I tempi sul documento seguono il suo `time_mode`.** Nella pagina i tempi
 dei breakpoint sono frazioni dello stream, ma l'engine li legge cosi' solo con
 `time_mode: normalized`; senza, sono secondi. Decide lo stream: quello
@@ -711,7 +829,12 @@ breakpoint letta come l'engine, cubica compresa), l'estremo fuori
 dagli estremi. E' una lettura: non tocca i breakpoint, non entra nell'undo, e
 spegnendolo si torna al punto selezionato (`mostraBp`). Vale solo sul render
 dello stream, non sull'ascolto di un sample. Verificato in
-`tests/test_graph_js.py`.
+`tests/test_graph_js.py`. Per la stessa ragione la lettura non e' un valore
+a schermo non salvato: `cambiati()` la vedrebbe diversa dal breakpoint
+(`mostraSegui` la riscrive a ogni frame, anche in pausa), e chi chiede se
+scartare i valori o li conta come lavoro da perdere passa da `aSchermo`, che
+col render seguito non ne ha. La condizione e' una sola, `segue()`, per chi
+scrive la lettura e per chi la riconosce.
 
 **Selezione multipla.** Trascinando sul **vuoto** della linea dei breakpoint
 si disegna una banda, come su una scrivania, e i punti che ci cadono dentro
