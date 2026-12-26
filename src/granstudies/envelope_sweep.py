@@ -180,7 +180,7 @@ class EnvelopeVariant:
 
 
 def _name(order: int, moved: List[str]) -> str:
-    return f"e{order}__" + "__".join(moved)
+    return f"e{order}__" + "__".join(map(str, moved))
 
 
 def generate_envelope_variants(spec: StudySpec) -> List[EnvelopeVariant]:

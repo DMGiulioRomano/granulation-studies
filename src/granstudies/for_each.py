@@ -273,7 +273,8 @@ def _reject_sezione_sostituita(node: Dict[str, Any], chiave: str, path: str,
     legittime. Piu' in giu' servirebbe sapere se un parametro puo' essere un Env
     (``base.volume: {points: ...}``), cioe' il vocabolario delle chiavi, che
     vive nel language server e non qui: la' un non-dict sopra un dict resta il
-    refuso che passa, come quello sull'ultimo segmento.
+    refuso che passa, come quello sull'ultimo segmento. Fa eccezione
+    ``base.grain``, che ferma il parse (``study_spec.reject_non_dict_sections``).
     """
     if livello or isinstance(value, dict) or not isinstance(node.get(chiave), dict):
         return

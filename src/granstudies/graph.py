@@ -235,7 +235,7 @@ def lab_data(raw: Dict[str, Any] | None, study_id: str | None = None) -> Dict[st
             continue
         for path, cfg in _assi(merged):
             # L'id dello stream e' la chiave del suo seed, come dopo il merge
-            # di ``resolve_streams`` (``sweep.stream_id``).
+            # di ``resolve_streams`` (``StudySpec.stream_id``).
             aggiungi(path, _tacche_asse(cfg, merged, str(sid)) or [], _baseline(cfg))
 
     base = raw.get("base") if isinstance(raw.get("base"), dict) else {}

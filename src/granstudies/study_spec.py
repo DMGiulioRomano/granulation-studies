@@ -179,14 +179,14 @@ def _validate(spec: StudySpec, ctx: ErrCtx, *, orders_explicit: bool = False) ->
         unknown = set(ordering) - axis_names
         if unknown:
             raise ctx.err(
-                f"orderings: assi sconosciuti {sorted(unknown)}",
+                f"orderings: assi sconosciuti {sorted(unknown, key=str)}",
                 key=("sweep", "orderings"),
-                hint=f"gli assi dichiarati sono {sorted(axis_names)}.",
+                hint=f"gli assi dichiarati sono {sorted(axis_names, key=str)}.",
             )
         dupes = [n for n in ordering if ordering.count(n) > 1]
         if dupes:
             raise ctx.err(
-                f"orderings: assi duplicati {sorted(set(dupes))}",
+                f"orderings: assi duplicati {sorted(set(dupes), key=str)}",
                 key=("sweep", "orderings"),
             )
         if len(ordering) < 2:
@@ -719,6 +719,76 @@ def merge_stream_override(
     return merged
 
 
+# Le sezioni del documento che sono blocchi di chiavi, con la forma che
+# l'errore suggerisce. ``for_each:`` non c'e': ha gia' il suo errore, e il
+# documento arriva qui senza quel blocco.
+_SECTIONS = {
+    "base": "base: {sample: voce.wav, volume: -6}",
+    "axes": "axes: {density: {baseline: 20, values: [5, 50]}}",
+    "sweep": "sweep: {orders: [1, 2]}",
+    "stack": "stack: {density: {base: 2}}",
+    "versions": "versions: {d: {values: [1, 2, 3]}, duration: 50}",
+    "percorso": "percorso: {onset: {values: [0, 10]}, d: 4}",
+    "let": "let: {g0: 4, d0: 25}",
+    "streams": "streams: {fermo: {base: {volume: -3}}}",
+    "spread": "spread: {over: {base.pan: {values: [-30, 30]}}}",
+    "gain_compensation": "gain_compensation: {alpha: 0.7}",
+}
+
+
+def reject_non_dict_sections(
+    data: Any,
+    locs: yaml_loc.Locations | None = None,
+    stream: str | None = None,
+) -> None:
+    """Ferma una sezione del documento che non e' un dict (issue #93).
+
+    Il parse legge le sezioni con ``data.get("base") or {}``: un valore falsy
+    (``base: 0``) svuotava la sezione in silenzio, e l'audio usciva dai default
+    del motore; uno truthy (``base: 6``) usciva come AttributeError nudo. La
+    guardia e' una, qui, invece di una difesa per ogni ``or {}``. ``null`` e'
+    la sezione lasciata vuota e resta valido.
+
+    La chiamano ``parse_study_spec`` in ingresso e la CLI appena letto il file
+    (``__main__._read_study``): con ``streams:``, ``versions:`` o ``percorso:``
+    il documento passa da diagnostica, ``let:`` e merge *prima* di arrivare al
+    parse, e li' o cadeva gia' o perdeva la sezione (``base: 0`` coperto dal
+    ``base:`` di uno stream). Per la stessa ragione si guardano anche le
+    entry di ``streams:``, e le sezioni scritte dentro: ``a: 0`` rendeva lo
+    stream coi soli valori del documento.
+
+    Sotto ``base:`` si scende al solo ``grain``: il motore rifiuta qualunque
+    ``grain`` che non sia un dict, mentre un ``pointer`` stringa o lista lo
+    accetta. Gli altri parametri di ``base:`` possono essere scalari o liste.
+    """
+    if not isinstance(data, dict):
+        return
+    ctx = ErrCtx(locs=locs, stream=stream)
+    for name, esempio in _SECTIONS.items():
+        _require_block(data.get(name), (name,), esempio, ctx)
+    _require_block(
+        (data.get("base") or {}).get("grain"),
+        ("base", "grain"),
+        "grain: {envelope: hanning}",
+        ctx,
+    )
+    for sid, entry in (data.get("streams") or {}).items():
+        _require_block(
+            entry, ("streams", sid), f"{sid}: {{base: {{volume: -3}}}}", ctx)
+        reject_non_dict_sections(entry, locs, sid)
+
+
+def _require_block(value: Any, key: Tuple[str, ...], esempio: str, ctx: ErrCtx) -> None:
+    if value is None or isinstance(value, dict):
+        return
+    raise ctx.err(
+        f"'{'.'.join(key)}' dev'essere un blocco di chiavi (un dict), trovato "
+        f"{value!r}.",
+        key=key,
+        hint=f"es. '{esempio}'. Se non serve, togli la riga.",
+    )
+
+
 def reject_top_level_duration(
     data: Dict[str, Any], locs: yaml_loc.Locations | None = None
 ) -> None:
@@ -811,9 +881,10 @@ def resolve_streams(
             data, override, names, ErrCtx(locs=locs, stream=stream_id)
         )
         merged.pop("streams", None)
-        merged.setdefault("sweep", {})["stream_id"] = stream_id
         try:
-            result.append(parse_study_spec(merged, sid, locs=locs))
+            result.append(
+                parse_study_spec(merged, sid, locs=locs, stream_id=stream_id)
+            )
         except SpecError:
             raise
         except ValueError as e:
@@ -892,6 +963,33 @@ def _stack_config(
     return raw, seed, unit
 
 
+def _non_text_path(
+    name: Any, path: Any, cfg: Dict[str, Any], ctx: ErrCtx
+) -> SpecError:
+    """L'errore di un path engine che YAML non ha letto come testo (issue #93).
+
+    Le chiavi ``1:``, ``on:``, ``null:`` arrivano come numeri, booleani e
+    ``None``. Come *nome* d'asse vanno bene, purche' ``path:`` dica il
+    parametro; senza, il nome e' il path, e il parse lo tratta da stringa.
+    """
+    letto = f"YAML l'ha letto come {type(path).__name__}, non come testo"
+    if "path" in cfg:
+        return ctx.err(
+            f"Asse '{name}': 'path' vale {path!r} ({letto}).",
+            key=("axes", name, "path"),
+            axis=name,
+            hint="'path' e' il parametro del motore, es. 'path: density'.",
+        )
+    return ctx.err(
+        f"Asse '{name}': senza 'path:' il nome dell'asse e' il parametro del "
+        f"motore, ma {path!r} non e' un nome ({letto}).",
+        key=("axes", name),
+        axis=name,
+        hint="metti il nome fra virgolette, oppure dichiara 'path:' col "
+        "parametro del motore (es. 'path: density').",
+    )
+
+
 def _check_interpolation(
     value: Any, ctx: ErrCtx, key: Tuple[Any, ...], axis: str | None = None
 ) -> None:
@@ -909,14 +1007,18 @@ def parse_study_spec(
     data: Dict[str, Any],
     study_id: str | None = None,
     locs: yaml_loc.Locations | None = None,
+    *,
+    stream_id: str | None = None,
 ) -> StudySpec:
     """Costruisce uno ``StudySpec`` da un dict gia' caricato.
 
     ``locs`` (opzionale) sono le posizioni delle chiavi nel file d'origine
     (``yaml_loc``): con esse gli errori portano file e riga. Il documento puo'
-    essere il merge di una stream: lo ``stream_id`` in ``sweep:`` guida sia
-    l'etichetta degli errori sia il lookup override-first delle righe.
+    essere il merge di una stream: ``stream_id`` (o quello scritto in
+    ``sweep:``) guida sia l'etichetta degli errori sia il lookup
+    override-first delle righe.
     """
+    reject_non_dict_sections(data, locs, stream_id)
     axes_raw = data.get("axes") or {}
     # Risolve i default engine una sola volta, solo se serve (lazy).
     _defaults_cache: Dict[str, Any] | None = None
@@ -934,7 +1036,8 @@ def parse_study_spec(
     _grain_unit = ((data.get("base") or {}).get("grain") or {}).get("duration_unit")
 
     sweep_cfg = data.get("sweep") or {}
-    ctx = ErrCtx(locs=locs, stream=sweep_cfg.get("stream_id") or None)
+    stream_id = stream_id or sweep_cfg.get("stream_id") or None
+    ctx = ErrCtx(locs=locs, stream=stream_id)
     if "combine" in sweep_cfg:
         raise ctx.err(
             "sweep.combine non esiste piu': lo sweep fa solo il prodotto "
@@ -976,7 +1079,7 @@ def parse_study_spec(
     stack_axes, stack_seed, stack_unit = _stack_config(data, ctx)
     axes_seed = axes_raw.get("seed")
     sid = study_id or data.get("study_id") or "study"
-    seed_key = sweep_cfg.get("stream_id") or sid
+    seed_key = stream_id or sid
     # Default per le bande di Y senza seed proprio (precedenza: per-asse >
     # axes.seed globale > auto-derivazione per-stream).
     y_seed = default_y_seed(axes_seed, seed_key)
@@ -1005,6 +1108,8 @@ def parse_study_spec(
         # 'path' esplicito resta un alias; se omesso, la chiave dell'asse
         # (anche in dot-notation, es. 'grain.duration') e' il path engine.
         path = axis_path(name, cfg)
+        if not isinstance(path, str):
+            raise _non_text_path(name, path, cfg, ctx)
         if "interpolation" in cfg:
             _check_interpolation(
                 cfg["interpolation"], ctx,
@@ -1084,9 +1189,10 @@ def parse_study_spec(
         unknown = set(stack_axes) - axis_names
         if unknown:
             raise ctx.err(
-                f"stack: assi sconosciuti {sorted(unknown)}.",
+                f"stack: assi sconosciuti {sorted(unknown, key=str)}.",
                 key=("stack",),
-                hint=f"gli assi dichiarati in 'axes:' sono {sorted(axis_names)}.",
+                hint="gli assi dichiarati in 'axes:' sono "
+                f"{sorted(axis_names, key=str)}.",
             )
     # Il documento qui puo' essere il merge di uno stream: ``duration`` e'
     # assente solo se lo stream non ne risolve nessuna, ne' propria ne'
@@ -1132,7 +1238,7 @@ def parse_study_spec(
         plateau=float(sweep_cfg.get("plateau", 5.0)),
         transition=float(sweep_cfg.get("transition", 5.0)),
         interpolation=axes_raw.get("interpolation", "linear"),
-        stream_id=sweep_cfg.get("stream_id") or None,
+        stream_id=stream_id,
         stack=stack_axes,
         stack_seed=stack_seed,
         stack_unit=stack_unit,

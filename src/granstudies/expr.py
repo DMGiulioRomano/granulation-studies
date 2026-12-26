@@ -368,6 +368,15 @@ def _map_y(env: Any, fn) -> Any:
     return [fn(a), fn(b)]
 
 
+def _available_names(scope: Mapping[str, Any]) -> str:
+    """I nomi leggibili, per l'errore «nome ignoto».
+
+    Passano per ``str``: YAML legge ``1:`` o ``on:`` come numero e booleano, e
+    ordinarli insieme ai nomi testuali era un TypeError al posto dell'errore.
+    """
+    return ", ".join(sorted(map(str, {*scope, *_CONSTANTS})))
+
+
 def _eval(node: ast.AST, scope: Mapping[str, Any]) -> Any:
     if isinstance(node, ast.Constant):
         if not _is_scalar(node.value):
@@ -387,7 +396,7 @@ def _eval(node: ast.AST, scope: Mapping[str, Any]) -> Any:
             return v
         if node.id in _CONSTANTS:
             return _CONSTANTS[node.id]
-        names = ", ".join(sorted(set(scope) | set(_CONSTANTS))) or "nessuno"
+        names = _available_names(scope)
         raise ValueError(
             f"expr: nome ignoto '{node.id}' (disponibili: {names})."
         )
@@ -445,7 +454,7 @@ def _len(node: ast.Call, scope: Mapping[str, Any]) -> int:
         )
     name = arg.id
     if name not in scope:
-        names = ", ".join(sorted(set(scope) | set(_CONSTANTS))) or "nessuno"
+        names = _available_names(scope)
         raise ValueError(f"expr: nome ignoto '{name}' (disponibili: {names}).")
     v = _checked(name, scope[name])
     if not is_corredo(v):
@@ -473,7 +482,7 @@ def _subscript(node: ast.Subscript, scope: Mapping[str, Any]) -> Any:
         )
     name = node.value.id
     if name not in scope:
-        names = ", ".join(sorted(set(scope) | set(_CONSTANTS))) or "nessuno"
+        names = _available_names(scope)
         raise ValueError(f"expr: nome ignoto '{name}' (disponibili: {names}).")
     corredo = _checked(name, scope[name])
     if not is_corredo(corredo):

@@ -230,6 +230,30 @@ streams:
           ramp: {start: 0.1, step: 0.1}
 ```
 
+## Le sezioni sono blocchi di chiavi (issue #93)
+
+`base`, `axes`, `sweep`, `stack`, `versions`, `percorso`, `let`, `streams`,
+`spread` e `gain_compensation` sono dict, al top del documento come dentro una
+entry di `streams:`, ed è un dict anche ogni entry. Qualunque altro valore
+(`base: 6`, ma anche `base: 0`, `false`, `""`, `[]`) è un errore con la riga
+della sezione, in ogni comando: prima i valori vuoti cancellavano il blocco in
+silenzio, e l'audio usciva dai default del motore. Una sezione lasciata vuota (`sweep:` senza niente, cioè
+`null`) resta valida e vale come assente per il parse; i processi che si attivano
+per presenza la vedono comunque.
+
+Sotto `base:` la regola vale anche per `grain`, che il motore rifiuta sempre se
+non è un dict. Non vale per `pointer`: una stringa o una lista il motore la
+accetta senza dire niente, quindi `pointer: 0.3` al posto di
+`pointer: {start: 0.3}` lo ferma il render e `pointer: "0.3"` nessuno.
+
+### I nomi che YAML non legge come testo
+
+YAML legge `1:`, `1.5:`, `on:`, `no:`, `null:` e le date come numeri, booleani,
+`None` e date, anche quando sono chiavi. Un asse può chiamarsi così se dichiara
+`path:` (`1: {path: density, ...}`): il nome è un'etichetta. Senza `path:` il
+nome *è* il parametro del motore, quindi è un errore: mettilo fra virgolette o
+dichiara `path:`.
+
 ## Le quattro `duration` (issue #42)
 
 Ogni `duration` sta **accanto alla cosa di cui è la durata**. Non esiste una
@@ -1787,9 +1811,10 @@ degenere, non un ramo speciale.
   motore) e uno truthy uscirebbe come traceback. Sostituirla con un dict resta
   lecito: è la Forma 2. La regola vale **alla radice**, dove le chiavi che
   tengono un dict sono tutte e sole le sezioni e quelle scalari (`seed`,
-  `study_id`, `samples_dir`, `title`) restano manopole; più in giù
-  (`base.grain: hanning`) servirebbe sapere se un parametro può essere un Env,
-  cioè il vocabolario che sta nel language server, e lì il refuso passa.
+  `study_id`, `samples_dir`, `title`) restano manopole. Più in giù
+  servirebbe sapere se un parametro può essere un Env, cioè il vocabolario che
+  sta nel language server, e lì il refuso passa; fa eccezione `base.grain`
+  (`base.grain: hanning`), che ferma il parse dello studio.
   Passa anche quello sull'**ultimo** segmento (`base.pan_rang`, o `sed` alla
   radice): crea una chiave che nessuno legge, perché il parse dello studio le
   chiavi sconosciute non le rifiuta, e le combinazioni escono identiche.

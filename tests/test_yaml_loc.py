@@ -65,3 +65,14 @@ def test_lookup_stream_override_first():
 def test_source_travels():
     _, locs = loads(TEXT, source="studies/s/study.yml")
     assert locs.source == "studies/s/study.yml"
+
+
+def test_chiavi_che_yaml_non_legge_come_testo():
+    """La tabella usa la chiave che sta nei dati (``3``, ``True``), non il suo
+    testo: e' con quella che il parse la cerca."""
+    text = "axes:\n  3: {base: 4}\n  on: 2\n  null: 3\n  '7': 4\nx: &a {k: 1}\ny:\n  <<: *a\n"
+    data, locs = loads(text)
+    assert set(data["axes"]) == {3, True, None, "7"}
+    assert [locs.lookup(("axes", k)) for k in data["axes"]] == [2, 3, 4, 5]
+    assert locs.lookup(("axes", 3, "base")) == 2
+    assert locs.lookup(("axes", 7)) is None
