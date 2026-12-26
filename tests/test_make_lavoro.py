@@ -129,7 +129,23 @@ def test_ogni_formato_ha_la_sua_cache(repo):
 def test_force_butta_la_cache_prima_del_render(repo):
     (repo / "brano.yml").write_text("streams: []\n")
     assert "rm -rf" not in _make(repo, "-n", "brano").stdout
-    assert "rm -rf generated/brano/cache\n" in _make(repo, "-n", "brano", "FORCE=1").stdout
+    assert "rm -rf \"generated/brano/cache\"\n" in _make(repo, "-n", "brano", "FORCE=1").stdout
+
+
+def test_una_cartella_con_uno_spazio_resta_una_sola(repo):
+    """Senza virgolette FORCE=1 cancellerebbe `mio`, non `mio brano/cache`."""
+    (repo / "brano.yml").write_text("streams: []\n")
+    (repo / "mio").mkdir()
+    (repo / "mio" / "appunti.txt").write_text("mio")
+    (repo / "mio brano" / "cache").mkdir(parents=True)
+    out = _make(repo, "brano", "BRANO_DIR=mio brano", "FORCE=1", "PY=true")
+    assert out.returncode == 0, out.stderr
+    assert (repo / "mio" / "appunti.txt").read_text() == "mio"
+    assert not (repo / "mio brano" / "cache").exists()
+    argv = _comando(repo, "BRANO_DIR=mio brano")
+    assert argv[1] == "mio brano/brano.aif"
+    assert _valore(argv, "--log-dir") == "mio brano/logs"
+    assert _valore(argv, "--cache-dir") == "mio brano/cache/aif"
 
 
 # --- make samples -------------------------------------------------------------
@@ -202,6 +218,15 @@ def test_samples_rifa_i_link_e_toglie_i_rotti(repo, refs):
     assert _link(repo) == AUDIO
     assert "samples/sparito.wav" in out.stdout
     assert _make(repo, "samples").returncode == 0 and _link(repo) == AUDIO
+
+
+def test_samples_non_guarda_nelle_sottocartelle(repo, refs):
+    """I link li' dentro non li ha fatti il target, e non li toglie."""
+    d = repo / "samples" / "Untitled"
+    d.mkdir()
+    (d / "x.wav").symlink_to("/non/esiste/x.wav")
+    assert _make(repo, "samples").returncode == 0
+    assert (d / "x.wav").is_symlink()
 
 
 # --- help e .gitignore --------------------------------------------------------

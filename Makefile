@@ -88,4 +88,4 @@ samples:
 		ln -sfn "$$da/$$nome" "samples/$$nome" || exit 1; \
 		n=$$((n+1)); \
 	done; echo "samples/: $$n symlink -> $(REFS)"
-	@find samples -type l ! -exec test -e {} \; -exec echo "tolto, sorgente sparito:" {} \; -delete
+	@find samples -maxdepth 1 -type l ! -exec test -e {} \; -exec echo "tolto, sorgente sparito:" {} \; -delete

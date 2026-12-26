@@ -40,7 +40,7 @@ BRANO_OUT ?= $(BRANO_DIR)/$(basename $(notdir $(BRANO_YML)))$(BRANO_EXT)
 # Una cache per formato: il manifest non sa in che formato sono gli stem, e con
 # una sola, dopo un render in wav, gli .aif di prima passerebbero per aggiornati.
 BRANO_CACHE = $(BRANO_DIR)/cache/$(patsubst .%,%,$(BRANO_EXT))
-BRANO_MODE = $(if $(SV),--export-sv,--per-stream --cache --cache-dir $(BRANO_CACHE))
+BRANO_MODE = $(if $(SV),--export-sv,--per-stream --cache --cache-dir "$(BRANO_CACHE)")
 
 # Tutti i core: l'`auto` dell'engine ne lascia uno libero. getconf e' POSIX,
 # funziona su macOS e Linux; se manca si ricade su 'auto'.
@@ -61,13 +61,13 @@ _require-brano:
 # sono relativi alla sua radice, e qui si gira da quella del lavoro.
 .PHONY: brano
 brano: _require-brano $(MARKER)
-	$(if $(FORCE),rm -rf $(BRANO_DIR)/cache)
-	@mkdir -p $(BRANO_DIR)/logs
+	$(if $(FORCE),rm -rf "$(BRANO_DIR)/cache")
+	@mkdir -p "$(BRANO_DIR)/logs"
 	$(PY) engine/src/main.py "$(BRANO_YML)" "$(BRANO_OUT)" \
 		--renderer $(if $(RENDERER),$(RENDERER),numpy) \
 		--orc-path engine/csound/main.orc --incdir engine/src \
 		--samples-dir samples \
-		--log-dir $(BRANO_DIR)/logs \
+		--log-dir "$(BRANO_DIR)/logs" \
 		$(BRANO_MODE) \
 		--jobs $(if $(JOBS),$(JOBS),$(BRANO_JOBS)) \
 		$(if $(FORMAT),--format $(FORMAT),) \
