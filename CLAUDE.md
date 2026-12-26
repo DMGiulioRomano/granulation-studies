@@ -125,13 +125,14 @@ stati portati, perche' non sono della guardia, `make serve FILES=`/`DIR=`
 fuori dallo studio qui lo serve gia' `_AUDIO_FUORI`). Per la stessa ragione
 `tests/test_serve.py` e' quello di mare-nostrum meno i tre test di quei due
 commit.
-Dalla #88 la pagina ha di nuovo una deviazione sua, da riportare in
-mare-nostrum, che ha lo stesso difetto (DMGiulioRomano/mare-nostrum#22):
+Con la #88 la pagina ha corretto un difetto che c'era anche in mare-nostrum:
 `curva` legge i punti `{t, v}` e una
 `curve` della finestra scritta `{type, points}`, ma la conversione dei tempi in
 secondi (`scalaTempi`, `tempiFrazione`) non scendeva in nessuno dei due, e su
 uno stream senza `time_mode: normalized` i loro secondi si leggevano come
 frazioni (sotto, «I tempi sul documento seguono il suo `time_mode`»).
+mare-nostrum ha riportato la correzione (DMGiulioRomano/mare-nostrum#22), e le
+due funzioni sono di nuovo uguali nei due repository.
 Non e' stata portata la griglia delle
 varianti discrete (la pagina si chiama `graph` per lei), che mare-nostrum
 aveva gia' tolto, ne' `make explore`, che serviva a lei.
