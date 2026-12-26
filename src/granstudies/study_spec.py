@@ -179,14 +179,14 @@ def _validate(spec: StudySpec, ctx: ErrCtx, *, orders_explicit: bool = False) ->
         unknown = set(ordering) - axis_names
         if unknown:
             raise ctx.err(
-                f"orderings: assi sconosciuti {sorted(unknown)}",
+                f"orderings: assi sconosciuti {sorted(unknown, key=str)}",
                 key=("sweep", "orderings"),
-                hint=f"gli assi dichiarati sono {sorted(axis_names)}.",
+                hint=f"gli assi dichiarati sono {sorted(axis_names, key=str)}.",
             )
         dupes = [n for n in ordering if ordering.count(n) > 1]
         if dupes:
             raise ctx.err(
-                f"orderings: assi duplicati {sorted(set(dupes))}",
+                f"orderings: assi duplicati {sorted(set(dupes), key=str)}",
                 key=("sweep", "orderings"),
             )
         if len(ordering) < 2:
@@ -960,6 +960,33 @@ def _stack_config(
     return raw, seed, unit
 
 
+def _non_text_path(
+    name: Any, path: Any, cfg: Dict[str, Any], ctx: ErrCtx
+) -> SpecError:
+    """L'errore di un path engine che YAML non ha letto come testo (issue #93).
+
+    Le chiavi ``1:``, ``on:``, ``null:`` arrivano come numeri, booleani e
+    ``None``. Come *nome* d'asse vanno bene, purche' ``path:`` dica il
+    parametro; senza, il nome e' il path, e il parse lo tratta da stringa.
+    """
+    letto = f"YAML l'ha letto come {type(path).__name__}, non come testo"
+    if "path" in cfg:
+        return ctx.err(
+            f"Asse '{name}': 'path' vale {path!r} ({letto}).",
+            key=("axes", name, "path"),
+            axis=name,
+            hint="'path' e' il parametro del motore, es. 'path: density'.",
+        )
+    return ctx.err(
+        f"Asse '{name}': senza 'path:' il nome dell'asse e' il parametro del "
+        f"motore, ma {path!r} non e' un nome ({letto}).",
+        key=("axes", name),
+        axis=name,
+        hint="metti il nome fra virgolette, oppure dichiara 'path:' col "
+        "parametro del motore (es. 'path: density').",
+    )
+
+
 def _check_interpolation(
     value: Any, ctx: ErrCtx, key: Tuple[Any, ...], axis: str | None = None
 ) -> None:
@@ -1078,6 +1105,8 @@ def parse_study_spec(
         # 'path' esplicito resta un alias; se omesso, la chiave dell'asse
         # (anche in dot-notation, es. 'grain.duration') e' il path engine.
         path = axis_path(name, cfg)
+        if not isinstance(path, str):
+            raise _non_text_path(name, path, cfg, ctx)
         if "interpolation" in cfg:
             _check_interpolation(
                 cfg["interpolation"], ctx,
@@ -1157,9 +1186,10 @@ def parse_study_spec(
         unknown = set(stack_axes) - axis_names
         if unknown:
             raise ctx.err(
-                f"stack: assi sconosciuti {sorted(unknown)}.",
+                f"stack: assi sconosciuti {sorted(unknown, key=str)}.",
                 key=("stack",),
-                hint=f"gli assi dichiarati in 'axes:' sono {sorted(axis_names)}.",
+                hint="gli assi dichiarati in 'axes:' sono "
+                f"{sorted(axis_names, key=str)}.",
             )
     # Il documento qui puo' essere il merge di uno stream: ``duration`` e'
     # assente solo se lo stream non ne risolve nessuna, ne' propria ne'

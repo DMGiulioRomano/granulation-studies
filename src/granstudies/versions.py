@@ -391,7 +391,7 @@ def parse_version_axes(
         out[axis] = states
         for _, knobs in states:
             knobs_all |= set(knobs)
-    for knob in sorted(knobs_all):
+    for knob in sorted(knobs_all, key=str):
         if knob in _RESERVED_NAMES:
             raise ctx.err(
                 f"versions: la manopola '{knob}' e' un nome riservato degli "

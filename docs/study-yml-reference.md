@@ -246,6 +246,14 @@ non è un dict. Non vale per `pointer`: una stringa o una lista il motore la
 accetta senza dire niente, quindi `pointer: 0.3` al posto di
 `pointer: {start: 0.3}` lo ferma il render e `pointer: "0.3"` nessuno.
 
+### I nomi che YAML non legge come testo
+
+YAML legge `1:`, `1.5:`, `on:`, `no:`, `null:` e le date come numeri, booleani,
+`None` e date, anche quando sono chiavi. Un asse può chiamarsi così se dichiara
+`path:` (`1: {path: density, ...}`): il nome è un'etichetta. Senza `path:` il
+nome *è* il parametro del motore, quindi è un errore: mettilo fra virgolette o
+dichiara `path:`.
+
 ## Le quattro `duration` (issue #42)
 
 Ogni `duration` sta **accanto alla cosa di cui è la durata**. Non esiste una

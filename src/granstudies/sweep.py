@@ -53,10 +53,19 @@ class Variant:
         )
 
 
+def _by_name(values: Dict[str, float]) -> list:
+    """Le coppie ``(asse, valore)`` in ordine di nome.
+
+    L'ordine e' quello del testo: un asse puo' chiamarsi ``1`` (YAML ne fa un
+    intero) accanto a uno testuale, e i due non si confrontano.
+    """
+    return sorted(values.items(), key=lambda kv: str(kv[0]))
+
+
 def _name(order: int, moved_values: Dict[str, float]) -> str:
     if not moved_values:
         return "o0__baseline"
-    parts = [f"{ax}={_fmt(v)}" for ax, v in sorted(moved_values.items())]
+    parts = [f"{ax}={_fmt(v)}" for ax, v in _by_name(moved_values)]
     return f"o{order}__" + "__".join(parts)
 
 
@@ -75,7 +84,7 @@ def generate_discrete_variants(spec: StudySpec) -> List[Variant]:
 
     for order in sorted(set(spec.orders)):
         if order == 0:
-            vec = tuple(sorted(baseline.items()))
+            vec = tuple(_by_name(baseline))
             if vec not in seen_vectors:
                 seen_vectors.add(vec)
                 variants.append(Variant("o0__baseline", 0, [], dict(baseline)))
@@ -89,7 +98,7 @@ def generate_discrete_variants(spec: StudySpec) -> List[Variant]:
                 for ax, val in zip(combo, picked):
                     values[ax.name] = val
                     moved_values[ax.name] = val
-                vec = tuple(sorted(values.items()))
+                vec = tuple(_by_name(values))
                 if vec in seen_vectors:
                     continue
                 seen_vectors.add(vec)

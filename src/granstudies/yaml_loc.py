@@ -14,9 +14,9 @@ stessa precedenza di ``_deep_merge`` (l'override vince, il base resta;
 ``_replace_generators`` al piu' *toglie* chiavi, che quindi non vengono
 piu' cercate).
 
-Limite accettato: le chiavi vengono indicizzate come stringhe (in
-``study.yml`` le chiavi sono sempre nomi), i due parse (dati e posizioni)
-leggono lo stesso testo.
+Le chiavi si indicizzano col valore che hanno nei dati: ``1:`` e' l'intero
+``1`` e ``on:`` e' ``True``, perche' e' con quello che il parse le cerca. I due
+parse (dati e posizioni) leggono lo stesso testo.
 """
 from __future__ import annotations
 
@@ -44,12 +44,22 @@ class Locations:
         return self.table.get(tuple(path))
 
 
+def _key(node: yaml.ScalarNode) -> Any:
+    """La chiave come la legge ``safe_load`` (``1``, ``True``, ``None``...)."""
+    if node.tag == "tag:yaml.org,2002:str":
+        return node.value
+    try:
+        return yaml.SafeLoader("").construct_object(node)
+    except yaml.YAMLError:       # ``<<``: non e' un valore, resta il testo
+        return node.value
+
+
 def _walk(node: yaml.Node, path: KeyPath, table: Dict[KeyPath, int]) -> None:
     if isinstance(node, yaml.MappingNode):
         for key_node, value_node in node.value:
-            key = getattr(key_node, "value", None)
-            if not isinstance(key, str):
+            if not isinstance(key_node, yaml.ScalarNode):
                 continue
+            key = _key(key_node)
             table[path + (key,)] = key_node.start_mark.line + 1
             _walk(value_node, path + (key,), table)
     elif isinstance(node, yaml.SequenceNode):

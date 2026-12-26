@@ -161,7 +161,7 @@ def resolve_knobs(
     if pending:
         raise ctx.err(
             "let: manopole con dipendenze cicliche o irrisolvibili: "
-            f"{sorted(pending)}.",
+            f"{sorted(pending, key=str)}.",
             key=key_prefix,
             hint="una manopola derivata puo' referenziare solo altre manopole.",
         )
@@ -187,7 +187,7 @@ def _check_shadowing(data: Dict[str, Any], ctx: ErrCtx) -> None:
         group = _knob_names(entry.get("let"))
         spread = entry.get("spread")
         voice = _knob_names(spread.get("let")) if isinstance(spread, dict) else set()
-        for var in sorted(doc & group):
+        for var in sorted(doc & group, key=str):
             raise ctx.err(
                 f"let: il gruppo '{name}' ridichiara la manopola di documento "
                 f"'{var}' — ombreggiare fra livelli e' errore.",
@@ -195,14 +195,14 @@ def _check_shadowing(data: Dict[str, Any], ctx: ErrCtx) -> None:
                 hint="dai un nome diverso alla manopola di gruppo (un valore "
                 "diverso vuole un nome diverso, non una precedenza).",
             )
-        for var in sorted(doc & voice):
+        for var in sorted(doc & voice, key=str):
             raise ctx.err(
                 f"let: lo spread di '{name}' ridichiara la manopola di "
                 f"documento '{var}' — ombreggiare fra livelli e' errore.",
                 key=("streams", name, "spread", "let", var),
                 hint="dai un nome diverso alla manopola di voce.",
             )
-        for var in sorted(group & voice):
+        for var in sorted(group & voice, key=str):
             raise ctx.err(
                 f"let: lo spread di '{name}' ridichiara la manopola di gruppo "
                 f"'{var}' — ombreggiare fra livelli e' errore.",
