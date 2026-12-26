@@ -345,3 +345,42 @@ def test_l_id_dello_stream_entra_nella_realizzazione(stocastico):
     with open(b, "w") as fh:
         yaml.safe_dump(d, fh)
     assert _realizzazione(a, samples) != _realizzazione(b, samples)
+
+
+@pytest.mark.parametrize("dur", [0.5, 5.0])
+def test_premessa_l_engine_rifiuta_le_frazioni_di_loop_fuori_bounds(tmp_path, dur):
+    """Cio' che ``bounds._sample_fraction_bounds`` dice dell'engine: sotto
+    ``loop_unit: normalized`` una frazione fuori bounds e' un errore, non un
+    valore aggiustato, e ``loop_dur: 0`` lo e' su qualunque file (issue #106)."""
+    sr = 8000
+    sf.write(str(tmp_path / "test.wav"), np.zeros(int(dur * sr)), sr)
+    yaml_path = tmp_path / "loop.yml"
+
+    def carica(**pointer):
+        doc = _minimal_doc("test.wav")
+        doc["streams"][0]["pointer"] = {
+            "loop_unit": "normalized", "loop_start": 0, **pointer}
+        yaml_path.write_text(yaml.safe_dump(doc), encoding="utf-8")
+        return engine_bridge.load_generator(
+            str(yaml_path), samples_dir=str(tmp_path), log_dir=str(tmp_path))
+
+    carica(loop_dur=0.1)
+    engine_bridge._ensure_engine_on_path()
+    from pge.shared.exceptions import ParameterBoundError
+
+    for pointer in (
+        {"loop_dur": 0},
+        {"loop_dur": [[0, 0], [1, 0.5]]},
+        {"loop_dur": -0.1},
+        {"loop_dur": 1.5},
+        {"loop_end": 1.5},
+        {"loop_start": -0.1, "loop_dur": 0.5},
+    ):
+        with pytest.raises(ParameterBoundError):
+            carica(**pointer)
+    # 0.003 e' ammesso o no secondo il file: qui non si puo' decidere
+    if dur * 0.003 >= 0.005:
+        carica(loop_dur=0.003)
+    else:
+        with pytest.raises(ParameterBoundError):
+            carica(loop_dur=0.003)

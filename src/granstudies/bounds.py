@@ -257,22 +257,44 @@ def _sample_fraction_bounds(
     ``[min_val / sample_dur_sec, 1]``. La durata qui non si conosce, ma:
 
     - il tetto e' proporzionale alla durata, quindi in frazioni non ne dipende:
-      e' il max dell'engine a ``sample_dur_sec=1``, la fine del file. Oltre,
-      l'engine clamperebbe in silenzio;
+      e' il max dell'engine a ``sample_dur_sec=1``, la fine del file;
     - la scala e' positiva e non cambia il segno: un minimo >= 0 in secondi
-      rifiuta ogni frazione negativa, che l'engine altrimenti porterebbe al
-      minimo in silenzio. Il pavimento e' 0 — esatto per ``loop_start``/
-      ``loop_end`` (minimo 0), largo per ``loop_dur``, il cui minimo (0.005 s)
-      in frazioni dipende dal file e non si confronta (rifiuterebbe una
-      frazione che l'engine accetta). Resta fuori proprio ``loop_dur: 0``:
-      sotto il minimo su qualunque file, ma senza un valore ammesso noto a cui
-      ``clamp`` possa portarlo.
+      esclude ogni frazione negativa. Il pavimento e' 0: ammesso per
+      ``loop_start``/``loop_end`` (minimo 0), escluso per ``loop_dur``
+      (``floor_excluded``), il cui minimo di 0.005 s in frazioni dipende dal
+      file. Una frazione positiva piccola percio' passa di qui, e su un file
+      troppo corto la rifiuta l'engine.
+
+    Fuori da questi bounds l'engine non aggiusta il valore: costruendo lo
+    stream alza ``ParameterBoundError``, sullo scalare come sul singolo
+    breakpoint di un envelope.
     """
     from .engine_bridge import parameter_bounds
 
     ceiling = parameter_bounds(sample_dur_sec=1.0)[_path_map()[path]].max_val
     floor = 0 if lo is not None and lo >= 0 else None
     return floor, ceiling
+
+
+def floor_excluded(path: str, unit: Optional[str]) -> bool:
+    """True se il minimo che ``violation`` ritorna non e' un valore ammesso.
+
+    Succede a ``pointer.loop_dur`` sotto ``loop_unit: normalized``: il minimo
+    dell'engine e' positivo in secondi, quindi zero ci sta sotto su qualunque
+    file, ma quanto valga in frazioni lo sa solo il file (issue #106).
+    """
+    if not is_sample_fraction(path, unit):
+        return False
+    b = bounds_for(path)
+    return b is not None and b[0] is not None and b[0] > 0
+
+
+def _below(path: str, value: float, lo: Optional[float],
+           unit: Optional[str]) -> bool:
+    """True se ``value`` sta sotto ``lo``, o su un ``lo`` escluso."""
+    if lo is None:
+        return False
+    return value < lo or (value == lo and floor_excluded(path, unit))
 
 
 def _bounds_in_unit(
@@ -338,13 +360,14 @@ def violation(
     dominio in cui i bounds sono dichiarati — secondi per ``grain.duration`` —
     perche' e' quello in cui ha senso mostrarli in un errore. Le frazioni del
     sample fanno eccezione (``is_sample_fraction``): in secondi i loro bounds
-    non si scrivono senza la durata del file, e tornano in frazioni.
+    non si scrivono senza la durata del file, e tornano in frazioni. Se il
+    minimo ritornato e' a sua volta fuori lo dice ``floor_excluded``.
     """
     b = _bounds_in_unit(path, unit=unit, output_sr=output_sr)
     if b is None:
         return None
     lo, hi = b
-    if (lo is not None and value < lo) or (hi is not None and value > hi):
+    if _below(path, value, lo, unit) or (hi is not None and value > hi):
         if is_sample_fraction(path, unit):
             return b
         return bounds_for(path, output_sr=output_sr)
@@ -363,12 +386,22 @@ def clamp(
     ``unit``: unita' in cui e' espresso ``value`` (vedi ``declared_unit``);
     il ritorno resta nell'unita' di partenza. Stesso confronto di
     ``violation``: ``clamp`` sposta un valore se e solo se quella lo rifiuta.
+
+    Alza ``ValueError`` se il valore sta sotto un minimo escluso
+    (``floor_excluded``): un valore ammesso a cui portarlo dipende dal file, e
+    il minimo stesso sarebbe un valore che l'engine rifiuta.
     """
     b = _bounds_in_unit(path, unit=unit, output_sr=output_sr)
     if b is None:
         return value
     lo, hi = b
-    if lo is not None and value < lo:
+    if _below(path, value, lo, unit):
+        if floor_excluded(path, unit):
+            raise ValueError(
+                f"'{path}' vale {value:g}: in frazioni della durata del sample "
+                f"deve essere maggiore di {lo:g}, e il minimo ammesso dipende "
+                "dal file."
+            )
         return lo
     if hi is not None and value > hi:
         return hi

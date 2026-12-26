@@ -68,7 +68,12 @@ I parametri `plateau` e `transition` (in secondi, default 5.0) si impostano
 sotto `sweep:` in `study.yml`: il timing appartiene al processo sweep, mentre
 `axes:` dichiara solo i valori (Y) e la curva (`interpolation`).
 
-I valori fuori dai bounds dell'engine vengono *clampati* in entrambe le modalita'.
+Un valore fuori dai bounds dell'engine e' un errore al parse, in entrambe le
+modalita': l'engine non lo aggiusta, rifiuta lo stream. Solo in `stack` (2b) i
+valori che escono da una banda senza `n` si conoscono dopo il parse, e si
+riportano nei bounds. Fa eccezione `pointer.loop_dur` sotto `loop_unit:
+normalized`: a zero o meno e' un errore anche li', perche' il minimo ammesso
+dipende dalla durata del file.
 
 ### 2b. Stack (multi-stream verticale)
 

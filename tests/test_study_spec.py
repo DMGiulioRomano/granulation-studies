@@ -1063,7 +1063,7 @@ def test_loop_start_normalized_negativo_rifiutato():
 @pytest.mark.parametrize("k", ["loop_start", "loop_end", "loop_dur"])
 def test_loop_normalized_oltre_la_fine_del_file_rifiutato(k):
     # Il tetto dei loop_* e' la durata del sample: in frazioni vale 1. Oltre,
-    # l'engine clamperebbe in silenzio alla fine del file.
+    # l'engine rifiuta lo stream.
     d = _loop_dict("normalized")
     d["axes"] = {f"pointer.{k}": {"baseline": 0.1, "values": [0.2, 1.3]}}
     with pytest.raises(ValueError, match="fuori bounds") as exc:
@@ -1091,6 +1091,38 @@ def test_loop_dur_normalized_negativo_rifiutato():
     d["axes"] = {"pointer.loop_dur": {"baseline": 0.1, "values": [-0.1, 0.2]}}
     with pytest.raises(ValueError, match="fuori bounds"):
         parse_study_spec(d)
+
+
+@pytest.mark.parametrize(
+    "axis",
+    [
+        {"baseline": 0.5, "values": [0]},
+        {"baseline": 0, "values": [0.5]},
+        {"baseline": 0.5, "ramp": {"start": 0, "stop": 0.5, "step": 0.25}},
+        {"baseline": 0.5, "base": 0, "range": 0, "n": 2},
+    ],
+    ids=["values", "baseline", "ramp", "banda-con-n"],
+)
+def test_loop_dur_normalized_zero_rifiutato(axis):
+    # Zero sta sotto il minimo di 0.005 s su qualunque file (issue #106).
+    d = _loop_dict("normalized")
+    d["axes"] = {"pointer.loop_dur": axis}
+    with pytest.raises(ValueError, match="fuori bounds") as exc:
+        parse_study_spec(d)
+    # (0, 1.0) da solo direbbe che zero e' dentro
+    assert "0 escluso" in str(exc.value)
+
+
+@pytest.mark.parametrize("k", ["loop_start", "loop_end"])
+def test_loop_start_e_loop_end_normalized_a_zero_ammessi(k):
+    d = _loop_dict("normalized")
+    d["axes"] = {f"pointer.{k}": {"baseline": 0.1, "values": [0]}}
+    assert parse_study_spec(d).axes[0].values == [0]
+    # e il loro errore non parla di uno zero escluso
+    d["axes"] = {f"pointer.{k}": {"baseline": 0.1, "values": [1.3]}}
+    with pytest.raises(ValueError) as exc:
+        parse_study_spec(d)
+    assert "escluso" not in str(exc.value)
 
 
 # --- assi categoriali (grain.envelope) --------------------------------------
