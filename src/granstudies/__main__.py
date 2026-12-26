@@ -159,11 +159,17 @@ def _read_study(study: str) -> tuple[Dict[str, Any], Any]:
     restano quelle del file sorgente — una chiave patchata riporta la riga
     dov'e' dichiarata nel documento, non quella dell'asse esterno che l'ha
     mossa, ed e' comunque il posto giusto dove andare a guardare.
+
+    Una sezione che non e' un dict si ferma qui, prima che diagnostica,
+    ``let:`` e merge degli stream la leggano per dict.
     """
+    from .study_spec import reject_non_dict_sections
     from .yaml_loc import load as load_with_locations
 
     raw, locs = load_with_locations(os.path.join(study_dir(study), "study.yml"))
-    return for_each.apply(raw, _COMBO, locs), locs
+    data = for_each.apply(raw, _COMBO, locs)
+    reject_non_dict_sections(data, locs)
+    return data, locs
 
 
 def _load_data(study: str) -> Dict[str, Any]:

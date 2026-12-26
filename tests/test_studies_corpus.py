@@ -107,3 +107,14 @@ def test_ogni_asse_dichiarato_e_una_manopola_del_laboratorio(path):
     manopole = {p["path"] for p in lab_data(data)["params"]}
     dichiarati = {axis_path(n, data["axes"][n]) for n in axis_names(data)}
     assert dichiarati <= manopole, f"{path}: assi senza manopola"
+
+
+# --- le sezioni sono dict (#93) ---------------------------------------------
+
+
+@pytest.mark.parametrize("path", _CORPUS, ids=lambda p: os.path.basename(os.path.dirname(p)))
+def test_nessuna_sezione_che_non_sia_un_dict(path):
+    """La guardia sulle sezioni non ferma nessuno studio scritto a mano."""
+    from granstudies.study_spec import reject_non_dict_sections
+
+    reject_non_dict_sections(*load_with_locations(path))
