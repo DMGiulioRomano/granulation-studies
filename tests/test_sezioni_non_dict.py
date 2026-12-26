@@ -153,6 +153,25 @@ def test_sezione_non_dict_in_uno_stream(tmp_path, monkeypatch, sezione, valore):
     assert testo[exc.value.line - 1].strip().startswith(f"{sezione}:")
 
 
+@pytest.mark.parametrize("comando", ["sweep", "stack", "graph"])
+@pytest.mark.parametrize("valore", NON_DICT, ids=repr)
+def test_uno_stream_non_dict_e_spec_error(tmp_path, monkeypatch, comando, valore):
+    """``a: 0`` passava in silenzio (lo stream usciva col ``base:`` del
+    documento), ``a: 6`` era un AttributeError."""
+    doc = _doc(sweep={"orders": [1]}, stack={}, streams={"b": {}, "a": valore})
+    with pytest.raises(SpecError) as exc:
+        _cli(tmp_path, monkeypatch, doc, comando)
+    assert exc.value.key == ("streams", "a")
+    testo = (tmp_path / "studies" / "s" / "study.yml").read_text().splitlines()
+    assert testo[exc.value.line - 1].strip().startswith("a:")
+
+
+def test_uno_stream_vuoto_resta_valido():
+    """``a:`` senza niente e' lo stream che prende tutto dal documento."""
+    specs = resolve_streams(_doc(streams={"a": None, "b": {}}), "s")
+    assert [s.stream_id for s in specs] == ["a", "b"]
+
+
 def test_lo_spread_non_copre_un_base_non_dict(tmp_path, monkeypatch):
     """``over: {base.pan: ...}`` ricreava il blocco, e il ``base: 0`` spariva."""
     doc = _doc(stack={}, streams={"a": {

@@ -754,7 +754,8 @@ def reject_non_dict_sections(
     il documento passa da diagnostica, ``let:`` e merge *prima* di arrivare al
     parse, e li' o cadeva gia' o perdeva la sezione (``base: 0`` coperto dal
     ``base:`` di uno stream). Per la stessa ragione si guardano anche le
-    sezioni scritte dentro le entry di ``streams:``.
+    entry di ``streams:``, e le sezioni scritte dentro: ``a: 0`` rendeva lo
+    stream coi soli valori del documento.
 
     Sotto ``base:`` si scende al solo ``grain``: il motore rifiuta qualunque
     ``grain`` che non sia un dict, mentre un ``pointer`` stringa o lista lo
@@ -772,6 +773,8 @@ def reject_non_dict_sections(
         ctx,
     )
     for sid, entry in (data.get("streams") or {}).items():
+        _require_block(
+            entry, ("streams", sid), f"{sid}: {{base: {{volume: -3}}}}", ctx)
         reject_non_dict_sections(entry, locs, sid)
 
 

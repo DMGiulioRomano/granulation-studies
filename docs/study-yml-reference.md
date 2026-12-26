@@ -234,10 +234,10 @@ streams:
 
 `base`, `axes`, `sweep`, `stack`, `versions`, `percorso`, `let`, `streams`,
 `spread` e `gain_compensation` sono dict, al top del documento come dentro una
-entry di `streams:`. Qualunque altro valore (`base: 6`, ma anche `base: 0`,
-`false`, `""`, `[]`) è un errore con la riga della sezione, in ogni comando:
-prima i valori vuoti cancellavano il blocco in silenzio, e l'audio usciva dai
-default del motore. Una sezione lasciata vuota (`sweep:` senza niente, cioè
+entry di `streams:`, ed è un dict anche ogni entry. Qualunque altro valore
+(`base: 6`, ma anche `base: 0`, `false`, `""`, `[]`) è un errore con la riga
+della sezione, in ogni comando: prima i valori vuoti cancellavano il blocco in
+silenzio, e l'audio usciva dai default del motore. Una sezione lasciata vuota (`sweep:` senza niente, cioè
 `null`) resta valida e vale come assente per il parse; i processi che si attivano
 per presenza la vedono comunque.
 
