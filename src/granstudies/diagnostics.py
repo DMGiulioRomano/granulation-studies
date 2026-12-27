@@ -134,6 +134,10 @@ def check_corredi(data: Dict[str, Any], locs: Locations | None = None) -> List[D
     Va chiamato sul documento **grezzo**, con il blocco ``let:`` ancora
     presente: ``apply_document_let`` lo consuma e lo rimuove.
     """
+    from .study_spec import open_expr_keys
+
+    # Una ``over.base.pan.expr`` legge un corredo quanto la forma annidata.
+    data = open_expr_keys(data, locs)
     ctx = WarnCtx(locs=locs)
     doc_corredi = _corredi(data.get("let"), "let", data.get("study_id") or "study")
     for name, entry in (data.get("streams") or {}).items():
@@ -380,6 +384,9 @@ def check_corredi_combos(
 
     Senza blocco ``versions:`` equivale a ``check_corredi``.
     """
+    from .study_spec import open_expr_keys
+
+    data = open_expr_keys(data, locs)
     if not isinstance(data.get("versions"), dict):
         return check_corredi(data, locs)
     from .versions import axis_combos, parse_version_axes

@@ -410,3 +410,23 @@ def test_un_documento_senza_pointer_non_fa_esplodere_il_controllo():
     assert check_loop_unit(_doc(base={"sample": "x.wav"})) == []
     assert check_loop_unit({}) == []
     assert check_loop_unit(_ptr("non-un-dict")) == []
+
+
+# --- espressioni con la chiave puntata (issue #111) ---------------------------
+
+
+@pytest.mark.parametrize("spread", [
+    {"n": 2, "over.base.pan.expr": "ratio[i] + q"},
+    {"n": 2, "over": {"base.pan.expr": "ratio[i] + q"}},
+])
+@pytest.mark.parametrize("versions", [{}, {"versions": {"q": {"values": [1, 2]}}}])
+def test_il_corredo_letto_da_una_chiave_puntata_si_vede(spread, versions):
+    """Lo stesso rilievo della forma annidata."""
+    let = {"q": 1, "ratio": {"list": [1, 2, 3]}}
+    annidato = {"n": 2, "over": {"base.pan": {"expr": "ratio[i] + q"}}}
+
+    def rilievi(s):
+        return check_corredi_combos(_doc(let, {"g": {"spread": s}}, **versions))
+
+    assert len(rilievi(annidato)) == 1
+    assert rilievi(spread) == rilievi(annidato)
