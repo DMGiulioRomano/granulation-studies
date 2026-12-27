@@ -189,6 +189,8 @@ stack:
 # Le chiavi PUNTATE si espandono in dict annidati prima del merge, come in
 # `spread.over`: `axes.density.base.expr: X` equivale a
 # `axes: {density: {base: {expr: X}}}` (rami sovrapposti si fondono).
+# Una chiave che finisce in `.expr` riceve le manopole (`let:` di documento e
+# di gruppo, `versions:`, `percorso:`) come la forma annidata.
 # Sotto `axes.`/`stack.` il primo identificatore è un NOME D'ASSE, che può
 # essere a sua volta dotted (`axes.grain.duration.values` raggiunge l'asse
 # `grain.duration`): il confine si risolve sugli assi dichiarati in `axes:`,
@@ -1062,6 +1064,11 @@ streams:
   voce), il valore risolto viene iniettato nel `let` di **ogni** nodo-expr che
   ne nomina la chiave — la stessa meccanica di `versions`. Un `let` locale che
   non nomina la manopola resta intatto.
+  Vale anche per le espressioni scritte con la chiave **puntata**, negli stream
+  e in `spread.over`: `base.pan.expr: "k"` e `over.base.pan.expr: "k * i"`
+  ricevono `k` come `{expr: "k"}` e `{expr: "k * i"}` annidati. Un default
+  scritto a parte sullo stesso path (`base.pan.let: {k: 1}`) si fonde con
+  l'espressione, e la manopola vince su di lui.
 - **`let:` di documento** (top-level). Valori: scalare, envelope disegnato
   (`[[t, v], ...]`), envelope **generato** `{linear_env: ...}` (pescato o
   costruito **una volta**, con seed `stable_seed("<study>:let:<nome>")`),
