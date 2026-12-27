@@ -599,6 +599,25 @@ def _expand_spread_dotted(spread: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
+def open_spread_expr_keys(spread: Dict[str, Any]) -> Dict[str, Any]:
+    """Il blocco ``spread:`` con ``over`` espanso, se ha una ``.expr`` puntata.
+
+    Le due espansioni sono quelle di ``_validate_spread``, fatte prima: cosi'
+    ``over.base.pan.expr: "k * i"`` e' gia' un nodo-expr quando le manopole si
+    iniettano (issue #111, ``study_spec.open_expr_keys``). Rifarle dopo non
+    cambia niente. Senza nessuna ``.expr`` puntata il blocco resta com'e'.
+    """
+    over = spread.get("over")
+    keys = [k for k in spread if isinstance(k, str) and k.startswith("over.")]
+    keys += list(over) if isinstance(over, dict) else []
+    if not any(isinstance(k, str) and k.endswith(".expr") for k in keys):
+        return spread
+    out = _expand_spread_dotted(spread)
+    if isinstance(out.get("over"), dict):
+        out["over"] = _expand_over_dotted(out["over"])
+    return out
+
+
 def _validate_spread(name: str, spread: Any, ctx: ErrCtx) -> Dict[str, Any]:
     if not isinstance(spread, dict):
         raise ctx.err(

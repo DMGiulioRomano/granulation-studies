@@ -54,17 +54,26 @@ def apply_document_let(
 ) -> Dict[str, Any]:
     """Documento con le manopole di ``let:`` risolte e iniettate.
 
-    Senza blocco ``let:`` e' un no-op (ritorna ``data`` invariato). Con il
-    blocco: risolve i valori (scalari, envelope, derivati), controlla che ogni
-    manopola sia referenziata da almeno un'espressione, li inietta negli scope
-    ``let`` per nome e rimuove il blocco dal documento.
+    Apre prima le espressioni scritte con la chiave puntata
+    (``over.base.pan.expr``), con o senza ``let:``: da qui passano anche i
+    documenti che poi ricevono manopole di gruppo, ``versions:`` e
+    ``percorso:``, e l'iniezione vede solo i nodi-expr (issue #111). Per il
+    resto, senza blocco ``let:`` e' un no-op. Con il blocco: risolve i valori
+    (scalari, envelope, derivati), controlla che ogni manopola sia referenziata
+    da almeno un'espressione, li inietta negli scope ``let`` per nome e rimuove
+    il blocco dal documento.
     """
+    # Import qui: ``study_spec`` importa ``group_let``, che importa questo modulo.
+    from .study_spec import open_expr_keys
+
     ctx = ErrCtx(locs=locs)
     # Guardie che girano al load, prima che l'iniezione consumi i nomi
-    # (documento e gruppo spariscono dopo).
+    # (documento e gruppo spariscono dopo). Vedono il documento com'e' scritto:
+    # le loro chiavi sono quelle della tabella delle righe.
     _check_shadowing(data, ctx)
     _check_local_corredi(data, ctx)
     _check_moved_corredi(data, ctx)
+    data = open_expr_keys(data, locs)
     block = data.get("let")
     if block is None:
         return data
