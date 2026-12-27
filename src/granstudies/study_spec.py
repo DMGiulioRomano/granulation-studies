@@ -19,7 +19,12 @@ from . import gainmap
 from . import yaml_loc
 from .errors import ErrCtx, SpecError, dotted
 from .group_let import apply_group_let
-from .spread import AXIS_NAME_BLOCKS, expand_spreads, split_axis_key
+from .spread import (
+    AXIS_NAME_BLOCKS,
+    expand_spreads,
+    open_spread_expr_keys,
+    split_axis_key,
+)
 from .value_generators import (
     Y_GENERATOR_KEYS,
     band,
@@ -581,6 +586,104 @@ def _expand_dotted_keys(
     return out
 
 
+def _dotted_expr_paths(
+    node: Dict[str, Any], prefix: str = "", skip: frozenset = frozenset()
+) -> set:
+    """I path dei nodi-expr scritti ``<path>.expr: "..."``, a ogni livello.
+
+    Il path e' quello intero dentro lo stream (``base.pan`` sia per
+    ``base.pan.expr`` sia per ``base: {pan.expr: ...}``). Un'espressione
+    scritta nel ``let`` di un'altra conta come parte di quella.
+    """
+    out: set = set()
+    for k, v in node.items():
+        if k in skip:
+            continue
+        full = f"{prefix}{k}"
+        if isinstance(v, dict):
+            out |= _dotted_expr_paths(v, full + ".")
+        elif isinstance(v, str) and isinstance(k, str) and k.endswith(".expr"):
+            out.add(full[: -len(".expr")].partition(".let.")[0])
+    return out
+
+
+def _split_paths(
+    node: Dict[str, Any], paths: set, prefix: str = "",
+    skip: frozenset = frozenset(),
+) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """``(resto, frammenti)``: le chiavi che scrivono su uno dei ``paths``,
+    in qualunque forma, separate dalle altre. L'ordine e' quello del file."""
+    rest: Dict[str, Any] = {}
+    frags: Dict[str, Any] = {}
+    for k, v in node.items():
+        full = f"{prefix}{k}"
+        if k in skip:
+            rest[k] = v
+        elif any(full == p or full.startswith(p + ".") for p in paths):
+            frags[k] = v
+        elif isinstance(v, dict):
+            sub_rest, sub_frags = _split_paths(v, paths, full + ".")
+            if sub_frags:
+                frags[k] = sub_frags
+            if sub_rest or not sub_frags:
+                rest[k] = sub_rest
+        else:
+            rest[k] = v
+    return rest, frags
+
+
+# Chiavi di uno stream con un vocabolario loro: ``let`` e' fatto di nomi, e
+# ``spread`` ha path letterali dentro ``over`` (``open_spread_expr_keys``).
+_NOT_DOTTED = frozenset({"let", "spread"})
+
+
+def open_expr_keys(
+    data: Dict[str, Any], locs: yaml_loc.Locations | None = None
+) -> Dict[str, Any]:
+    """Il documento con le chiavi puntate su ``.expr`` aperte in nodi-expr.
+
+    L'iniezione delle manopole (``inject``) riconosce un'espressione dal nodo
+    ``{expr: ...}``, ma le chiavi puntate degli stream si espandono solo al
+    merge, e quelle di ``spread.over`` all'espansione: dopo. Una
+    ``base.pan.expr: "k"`` restava una stringa qualunque e non riceveva ``k``
+    (issue #111). Qui si aprono prima, e **solo** quelle: le altre chiavi
+    puntate restano com'erano, e si espandono dove si sono sempre espanse.
+
+    Con l'espressione si raccolgono i frammenti che scrivono sullo stesso path
+    (un ``let`` scritto a parte), fusi da ``_expand_dotted_keys`` come farebbe
+    il merge. Non e' un di piu': la manopola entra nel ``let`` del nodo, e un
+    default rimasto altrove tornerebbe a vincere su di lei alla fusione, in
+    silenzio.
+
+    Le chiavi puntate valgono negli stream e in ``spread:``, quindi si guarda
+    solo li'. Senza nessuna ``.expr`` puntata ritorna ``data`` stesso.
+    Rieseguirla non cambia niente.
+    """
+    out = dict(data)
+    if isinstance(data.get("spread"), dict):
+        out["spread"] = open_spread_expr_keys(data["spread"])
+    streams = data.get("streams")
+    if isinstance(streams, dict):
+        names = axis_names(data)
+        out["streams"] = {
+            sid: _open_entry(entry, names, ErrCtx(locs=locs, stream=sid))
+            for sid, entry in streams.items()
+        }
+    return data if out == data else out
+
+
+def _open_entry(entry: Any, names: frozenset, ctx: ErrCtx) -> Any:
+    if not isinstance(entry, dict):
+        return entry
+    if isinstance(entry.get("spread"), dict):
+        entry = {**entry, "spread": open_spread_expr_keys(entry["spread"])}
+    paths = _dotted_expr_paths(entry, skip=_NOT_DOTTED)
+    if not paths:
+        return entry
+    rest, frags = _split_paths(entry, paths, skip=_NOT_DOTTED)
+    return _deep_merge(rest, _expand_dotted_keys(frags, names, ctx))
+
+
 def _check_generator_complete(
     name: str, gen_key: str, gen_params: Any, ctx: ErrCtx
 ) -> None:
@@ -861,6 +964,10 @@ def resolve_streams(
     reject_top_level_duration(data, locs)
     if not streams:
         return [parse_study_spec(data, sid, locs=locs)]
+    # Gia' fatto da ``apply_document_let`` per chi passa dalla CLI; serve a chi
+    # chiama questa funzione da sola con un ``let:`` di gruppo.
+    data = open_expr_keys(data, locs)
+    streams = data["streams"]
     # Nomi d'asse del documento base: risolvono il confine dei nomi dotted
     # nelle chiavi puntate degli override e nei path di spread.over (vedi
     # ``split_axis_key``).
