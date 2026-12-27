@@ -77,7 +77,8 @@ def gen_dir(study: str) -> str:
 # Cio' che ``gen_dir`` tiene: le cartelle di processo piu' lo snapshot che
 # ``cmd_render`` scrive accanto. Sotto ``generated/<study>/`` sono l'albero
 # piatto, cioe' la combinazione vuota; sotto una label sono la combinazione.
-_ALBERO_DI_COMBINAZIONE = ("yaml", "audio", "sv", "score", "cache", "study.yml")
+_ALBERO_DI_COMBINAZIONE = ("yaml", "audio", "sv", "reaper", "score", "cache",
+                            "study.yml")
 
 # Le due voci che ogni giro scrive: sono il segnale che l'albero piatto c'e'.
 # Le altre lo accompagnano ma da sole non lo dicono — una ``cache/`` alla
@@ -618,6 +619,7 @@ def _cmd_sv_document(study: str, g: str, layout: str, total: list, process: str,
     percorso uno solo. Il prefisso degli stem e' il **basename** del
     documento (``versions__d=3__<stream>.aif``), non il nome del processo."""
     from .sv_export import stack_to_sv, stack_stems_to_sv
+    from .reaper_export import document_to_rpp
 
     variants = sorted(glob.glob(os.path.join(g, "yaml", process, "*.yml")))
     if not variants:
@@ -643,6 +645,14 @@ def _cmd_sv_document(study: str, g: str, layout: str, total: list, process: str,
                              axis_paths=axis_paths):
             total.append(stems_out)
             print(f"[sv] {stems_out}")
+
+        # Stesso materiale, vista da lavoro: solo gli audio su tracce Reaper,
+        # senza envelope (quelli restano in SV). Stessi stem, stessa condizione
+        # di esistenza: se il .sv degli stem si e' potuto fare, anche questo.
+        rpp_out = os.path.join(
+            g, "reaper", process, f"{study}_{base}" + sv_combo_suffix() + ".rpp")
+        if document_to_rpp(variant, audio_dir, rpp_out, process=base):
+            print(f"[reaper] {rpp_out}")
 
 
 def cmd_sv(study: str, layout: str, markers: bool = True, stream: str | None = None,

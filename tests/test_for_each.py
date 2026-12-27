@@ -784,6 +784,34 @@ def test_study_zsh_non_apre_le_sessioni_degli_stem_di_una_combinazione(
     assert sorted(res.stdout.split("\n")[:-1]) == mix
 
 
+def test_i_progetti_reaper_di_combinazioni_diverse_hanno_nomi_diversi(
+        tmp_path, monkeypatch, capsys):
+    """Come per i ``.sv``: due progetti omonimi aperti insieme in Reaper non si
+    distinguono, e il confronto fra combinazioni si fa proprio cosi'."""
+    import granstudies.sv_export as sv_export
+
+    doc = {k: v for k, v in _DOC.items() if k != "sweep"}
+    doc["stack"] = {}
+    _studio(tmp_path, monkeypatch, doc)
+    monkeypatch.setattr(sv_export, "stack_to_sv", lambda *a, **k: None)
+    monkeypatch.setattr(sv_export, "stack_stems_to_sv", lambda *a, **k: None)
+    assert cli.main(["where", "s_fe"]) == 0
+    roots = capsys.readouterr().out.split()
+    for root in roots:
+        for sub in ("yaml", "audio"):
+            os.makedirs(os.path.join(root, sub, "stack"))
+        with open(os.path.join(root, "yaml", "stack", "stack.yml"), "w") as fh:
+            yaml.safe_dump({"duration": 5, "streams": [{"stream_id": "a", "onset": 2}]}, fh)
+        for nome in ("stack.aif", "stack__a.aif"):
+            open(os.path.join(root, "audio", "stack", nome), "w").close()
+    assert cli.main(["sv", "s_fe"]) == 0
+
+    nomi = [os.path.basename(p) for r in roots
+            for p in glob.glob(os.path.join(r, "reaper", "stack", "*.rpp"))]
+    assert len(nomi) == 2 and len(set(nomi)) == 2, nomi
+    assert all("volume=0" in n or "volume=6" in n for n in nomi)
+
+
 def test_senza_for_each_lo_stesso_albero_piatto(tmp_path, monkeypatch):
     # Il caso degenere non e' un ramo speciale: senza assi esterni l'albero e'
     # quello di sempre, generated/<study>/{yaml,audio,...}, niente
@@ -915,6 +943,7 @@ def test_l_avviso_sull_albero_piatto_nomina_le_sue_cartelle_non_la_radice(
     assert cli.main(["sweep", "s_fe"]) == 0
     assert cli.main(["render", "s_fe", "--no-score"]) == 0
     (sdir / "study.yml").write_text(yaml.safe_dump(_DOC, sort_keys=False))
+    (tmp_path / "generated" / "s_fe" / "reaper").mkdir()
     capsys.readouterr()
 
     assert cli.main(["sweep", "s_fe"]) == 0
@@ -924,7 +953,8 @@ def test_l_avviso_sull_albero_piatto_nomina_le_sue_cartelle_non_la_radice(
     # le righe indentate sono l'elenco: la prosa resta una frase, non un path
     indicati = {riga.strip() for riga in err.splitlines() if riga[:1].isspace()}
     assert str(g) not in indicati, err
-    assert {str(g / "yaml"), str(g / "audio"), str(g / "study.yml")} <= indicati, err
+    assert {str(g / "yaml"), str(g / "audio"), str(g / "reaper"),
+            str(g / "study.yml")} <= indicati, err
     # e cio' che la radice tiene e' vivo: e' l'audio di questo render
     assert (g / "volume=0" / "audio").is_dir() and (g / "volume=6" / "audio").is_dir()
 

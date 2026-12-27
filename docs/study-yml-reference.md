@@ -1855,7 +1855,7 @@ degenere, non un ramo speciale.
   Anche a meno delle maiuscole (`Rada` e `rada`): sul filesystem di default di
   macOS sono una cartella sola.
 - Ogni combinazione ha il **suo albero completo** (`yaml/`, `audio/`, `sv/`,
-  `cache/`, `score/`) più uno snapshot `study.yml` — il documento **patchato**,
+  `reaper/`, `cache/`, `score/`) più uno snapshot `study.yml` — il documento **patchato**,
   riscritto a ogni render, che dice da sé i valori di quella combinazione.
   Anche una cache stem esplicita (`make render CACHE_DIR=...`) si divide in una
   sotto-cartella per combinazione: i manifest si chiamano come lo YAML, e
@@ -1943,6 +1943,7 @@ generated/<study_id>/
   audio/versions/versions.aif
   audio/percorso/percorso.aif
   sv/sweep/envelope/<stream_id>/<study_id>_<stream_id>_e1__density.sv
+  reaper/<processo>/<study_id>_<documento>.rpp   # solo processi multi-stream
 ```
 
 `generated/` è rigenerabile: dopo un aggiornamento basta rilanciare
@@ -1992,6 +1993,8 @@ make render STUDY=<id> FORCE=1            # rirenderizza tutto (es. dopo update 
 make render STUDY=<id> JOBS=4             # budget di processi tra varianti ed engine (default: tutti i core)
 make sv     STUDY=<id>                    # genera .sv per tutte le stream
 make sv     STUDY=<id> STREAM=nome        # genera .sv per una stream
+                                          # sui processi multi-stream `sv` scrive
+                                          # anche il progetto Reaper (.rpp)
 COMBO=griglia=rada make render STUDY=<id> # ogni target, ristretto a una fetta di for_each:
 ```
 
